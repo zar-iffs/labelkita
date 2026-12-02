@@ -4,10 +4,9 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from . import __version__  # noqa: F401
 from .paths import user_dir
 from .phrases import MASTER_PATH, PhraseTable
-
-__version__ = "0.1.0"
 
 
 def master_table_path() -> Path:
@@ -20,7 +19,9 @@ def build_window():
     from .gui.main_window import MainWindow
     home = user_dir()
     table = PhraseTable.load(master_table_path(), home / "local_phrases.csv")
-    return MainWindow(table, home / "settings.json")
+    w = MainWindow(table, home / "settings.json")
+    w.reload_table = lambda: PhraseTable.load(master_table_path(), home / "local_phrases.csv")
+    return w
 
 
 def main() -> int:

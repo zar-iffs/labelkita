@@ -13,6 +13,16 @@ from PySide6.QtSvg import QSvgRenderer
 from .layout import MEASURE_DPI, LabelSize, PlacedLabel, PlacedText, ensure_fonts, make_font, text_flags
 
 PICTOGRAM_DIR = Path(__file__).parent / "data" / "pictograms"
+
+
+def pictogram_path(name: str) -> Path | None:
+    """Pictograms from a downloaded update win over the ones shipped with the app."""
+    from .paths import user_dir
+    for d in (user_dir() / "data" / "pictograms", PICTOGRAM_DIR):
+        f = d / f"{name}.svg"
+        if f.exists():
+            return f
+    return None
 PDF_DPI = 600
 
 
@@ -36,8 +46,8 @@ def _paint(p: QPainter, label: PlacedLabel, dpi: float) -> None:
         p.setFont(make_font(t.point_size, t.bold))
         p.drawText(_grid(t.rect), text_flags(t.center), t.text)
     for pic in label.pictograms:
-        f = PICTOGRAM_DIR / f"{pic.name}.svg"
-        if f.exists():
+        f = pictogram_path(pic.name)
+        if f is not None:
             QSvgRenderer(str(f)).render(p, _grid(pic.rect))
     p.restore()
 

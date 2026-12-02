@@ -47,6 +47,8 @@ class MainWindow(QMainWindow):
         top = QHBoxLayout()
         self.open_button = QPushButton("Open PhIS PDF…")
         self.open_button.clicked.connect(self._choose_pdf)
+        self.about_button = QPushButton("About / Updates")
+        self.about_button.clicked.connect(self.show_about)
         self.close_button = QPushButton("Close")
         self.close_button.clicked.connect(self.close_document)
         self.lang_box, self.layout_box, self.size_box = QComboBox(), QComboBox(), QComboBox()
@@ -63,7 +65,7 @@ class MainWindow(QMainWindow):
         self.print_button = QPushButton("Print")
         self.print_button.clicked.connect(self.print_labels)
         for w in (self.open_button, QLabel("Language"), self.lang_box, QLabel("Layout"), self.layout_box,
-                  QLabel("Label"), self.size_box, self.print_button, self.close_button):
+                  QLabel("Label"), self.size_box, self.print_button, self.close_button, self.about_button):
             top.addWidget(w)
         top.addStretch()
         v.addLayout(top)
@@ -195,6 +197,17 @@ class MainWindow(QMainWindow):
 
     def preview_count(self) -> int:
         return self._preview_layout.count() - 1
+
+    reload_table = None  # set by app: returns a fresh PhraseTable after an update
+
+    def show_about(self) -> None:
+        from .about_dialog import AboutDialog
+
+        def updated():
+            if self.reload_table:
+                self.table = self.reload_table()
+            self.rebuild()
+        AboutDialog(self.table, on_data_updated=updated, parent=self).exec()
 
     # printing
     def choose_printer(self) -> QPrinter | None:
