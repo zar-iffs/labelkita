@@ -36,7 +36,7 @@ def test_chinese_standard_label_carries_exact_numbers(labels, t):
 
 def test_pictograms_follow_table(labels, t):
     [c] = build_labels([labels[0]], Language.CHINESE, Layout.STANDARD, t)
-    assert c.pictograms == ["tablet", "after_food", "keep_from_children"]
+    assert c.pictograms == ["after_food"]
 
 
 @pytest.mark.parametrize("layout", list(Layout))
@@ -109,7 +109,7 @@ def test_malay_hearing_uses_plain_wording(labels, t):
 def test_tamil_hearing_shows_pictograms_and_short_text(labels, t):
     [c] = build_labels([labels[0]], Language.TAMIL, Layout.HEARING, t)
     assert ("instruction", "TA 1 TA-tablet x2, TA-after food") in c.lines
-    assert c.pictograms == ["tablet", "after_food", "keep_from_children"]
+    assert c.pictograms == ["after_food"]
 
 
 def test_warning_keeps_malay_alongside_translation(labels, t):

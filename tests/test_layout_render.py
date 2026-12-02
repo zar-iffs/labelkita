@@ -14,8 +14,8 @@ from labelmod.render import render_pdf_bytes, render_preview
 from labelmod.translate import build_labels
 from conftest import FIX
 
-PICTOS = ["tablet", "capsule", "liquid_ml", "morning", "noon", "evening", "night", "before_food",
-          "after_food", "with_food", "as_needed", "do_not_chew", "finish_course", "keep_from_children"]
+PICTOS = ["morning", "noon", "evening", "night", "before_food",
+          "after_food", "with_food", "as_needed", "do_not_chew", "finish_course"]
 
 
 @pytest.fixture(scope="module")

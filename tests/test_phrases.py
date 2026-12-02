@@ -82,3 +82,8 @@ def test_local_fills_a_language_the_verified_master_lacks(tmp_path):
     assert t.resolve("phrase", "a", Language.SEMAI).sem == "L-SEM"
     assert not t.resolve("phrase", "a", Language.SEMAI).verified
     assert t.resolve("phrase", "a", Language.CHINESE).verified  # Chinese still uses the verified master
+
+
+def test_pictograms_only_for_how_to_take():
+    rows = list(csv.DictReader(MASTER_PATH.open(encoding="utf-8-sig")))
+    assert all(not r["pictograms"] for r in rows if r["kind"] in ("unit", "warning", "indication"))

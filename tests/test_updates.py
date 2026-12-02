@@ -45,7 +45,7 @@ def test_no_internet_is_a_clear_error():
         check_for_update("0.1.0", fetch=fetch)
 
 
-def data_zip(csv_text: str, icons=("tablet",)) -> bytes:
+def data_zip(csv_text: str, icons=("night",)) -> bytes:
     b = io.BytesIO()
     with zipfile.ZipFile(b, "w") as z:
         z.writestr("phrases.csv", csv_text)
@@ -65,7 +65,7 @@ def test_update_merges_with_local_entries(tmp_path):
     assert t2.resolve("phrase", "a", Language.CHINESE).zh == "M-A"   # verified master wins
     assert t2.resolve("phrase", "b", Language.CHINESE).zh == "L-B"   # local survives
     assert t2.resolve("phrase", "c", Language.CHINESE).zh == "M-C"
-    assert (data_dir / "pictograms" / "tablet.svg").exists()
+    assert (data_dir / "pictograms" / "night.svg").exists()
 
 
 def test_corrupt_zip_changes_nothing(tmp_path):
@@ -91,9 +91,9 @@ def test_zip_with_unsafe_paths_rejected(tmp_path):
 def test_downloaded_pictograms_take_priority(tmp_path, monkeypatch):
     monkeypatch.setenv("LABELMOD_HOME", str(tmp_path))
     from labelmod.render import pictogram_path, PICTOGRAM_DIR
-    assert pictogram_path("tablet") == PICTOGRAM_DIR / "tablet.svg"
-    apply_data_update(data_zip(HEADER, icons=("tablet", "brand_new")), tmp_path / "data")
-    assert pictogram_path("tablet") == tmp_path / "data" / "pictograms" / "tablet.svg"
+    assert pictogram_path("night") == PICTOGRAM_DIR / "night.svg"
+    apply_data_update(data_zip(HEADER, icons=("night", "brand_new")), tmp_path / "data")
+    assert pictogram_path("night") == tmp_path / "data" / "pictograms" / "night.svg"
     assert pictogram_path("brand_new").exists()
     assert pictogram_path("nope") is None
 
