@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "labelmod"
+version = "0.1.0"
+description = "Offline pharmacy label modifier: translated and accessible labels from PhIS PDFs"
+requires-python = ">=3.12"
+dependencies = ["pdfplumber>=0.11", "PySide6>=6.7"]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-qt", "reportlab", "pyinstaller"]
+
+[project.scripts]
+labelmod = "labelmod.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+labelmod = ["data/*.csv", "data/pictograms/*.svg", "fonts/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+qt_api = "pyside6"
