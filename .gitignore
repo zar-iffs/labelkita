@@ -6,3 +6,13 @@ __pycache__/
 dist/
 build/out/
 out/
+
+# Never commit patient data or a pharmacist's local files
+*.pdf
+!tests/fixtures/sample-3-meds.pdf
+local_phrases.csv
+settings.json
+contrib/
+.labelkita/
+my-phrase-additions*.csv
+my-contributions*.zip

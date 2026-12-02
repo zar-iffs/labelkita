@@ -18,14 +18,14 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: pytest -q
       - name: Build portable app
-        run: pyinstaller build/labelmod.spec --noconfirm --distpath dist --workpath build/out
+        run: pyinstaller build/labelkita.spec --noconfirm --distpath dist --workpath build/out
       - name: Zip
         shell: pwsh
         run: |
-          Compress-Archive -Path dist/LabelModifier -DestinationPath dist/labelmod-portable.zip
-          python scripts/make_data_zip.py dist/labelmod-data.zip
+          Compress-Archive -Path dist/LabelKita -DestinationPath dist/labelkita-portable.zip
+          python scripts/make_data_zip.py dist/labelkita-data.zip
       - uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/labelmod-portable.zip
-            dist/labelmod-data.zip
+            dist/labelkita-portable.zip
+            dist/labelkita-data.zip

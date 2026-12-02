@@ -1,6 +1,6 @@
 import pytest
 
-from labelmod.instruction import parse_instruction
+from labelkita.instruction import parse_instruction
 
 
 @pytest.mark.parametrize("lines, dose, unit, tpd, phrases", [

@@ -1,6 +1,6 @@
 """Developer helper: render every language x layout for a (fake-data) PDF to PNG files.
 
-    python -m labelmod.devpreview tests/fixtures/sample-3-meds.pdf --out out/
+    python -m labelkita.devpreview tests/fixtures/sample-3-meds.pdf --out out/
 
 Only for test fixtures. The app itself never writes patient data to disk.
 """

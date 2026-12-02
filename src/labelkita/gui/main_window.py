@@ -164,7 +164,7 @@ class MainWindow(QMainWindow):
         self._placed = []
         self.tick_boxes: list[QCheckBox] = []
         self.unknown_dialog: UnknownPhrasesDialog | None = None
-        self.setWindowTitle("Pharmacy Label Modifier")
+        self.setWindowTitle("LabelKita")
         self.setWindowIcon(logo_icon())
         self.setAcceptDrops(True)
         self.skin = theme.set_current(self._settings.get("skin", theme.DEFAULT_SKIN))
@@ -182,8 +182,8 @@ class MainWindow(QMainWindow):
         logo = QLabel(); logo.setPixmap(logo_pixmap(50)); logo.setFixedSize(50, 50)
         h.addWidget(logo)
         titles = QVBoxLayout(); titles.setSpacing(0)
-        t = QLabel("Pharmacy Label Modifier"); t.setObjectName("AppTitle")
-        s_ = QLabel("Clear labels for every patient: translated, large print, or pictures"); s_.setObjectName("AppSubtitle")
+        t = QLabel("LabelKita"); t.setObjectName("AppTitle")
+        s_ = QLabel("Our label, for every patient: translated, large print, or pictures"); s_.setObjectName("AppSubtitle")
         titles.addWidget(t); titles.addWidget(s_)
         h.addLayout(titles)
         h.addStretch()

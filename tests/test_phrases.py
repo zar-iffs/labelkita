@@ -1,8 +1,8 @@
 import csv
 from pathlib import Path
 
-from labelmod.model import PhraseEntry
-from labelmod.phrases import PhraseTable, MASTER_PATH
+from labelkita.model import PhraseEntry
+from labelkita.phrases import PhraseTable, MASTER_PATH
 from conftest import FIX
 
 MASTER = FIX / "phrases-test.csv"
@@ -63,9 +63,9 @@ def test_shipped_master_table_is_well_formed():
 
 
 def test_shipped_master_covers_sample_for_chinese_and_tamil():
-    from labelmod.phis_reader import read_phis_pdf
-    from labelmod.translate import build_labels
-    from labelmod.model import Language, Layout
+    from labelkita.phis_reader import read_phis_pdf
+    from labelkita.translate import build_labels
+    from labelkita.model import Language, Layout
     labels = read_phis_pdf(FIX / "sample-3-meds.pdf")
     t = PhraseTable.load(MASTER_PATH, None)
     for lang in (Language.CHINESE, Language.TAMIL):
@@ -73,7 +73,7 @@ def test_shipped_master_covers_sample_for_chinese_and_tamil():
 
 
 def test_local_fills_a_language_the_verified_master_lacks(tmp_path):
-    from labelmod.model import Language
+    from labelkita.model import Language
     master = tmp_path / "m.csv"
     master.write_text("kind,key,zh,ta,sem,plain_ms,pictograms,added_by,verified_by\n"
                       "phrase,a,M-A,,,,night,x,verifier\n", encoding="utf-8")

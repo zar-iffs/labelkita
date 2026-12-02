@@ -75,7 +75,7 @@ def render_pdf_bytes(placed: list[PlacedLabel], size: LabelSize) -> bytes:
     w = QPdfWriter(buf)
     w.setResolution(PDF_DPI)
     w.setPageLayout(QPageLayout(_page_size(size), QPageLayout.Orientation.Portrait, QMarginsF(0, 0, 0, 0)))
-    w.setCreator("Pharmacy Label Modifier")
+    w.setCreator("LabelKita")
     p = QPainter(w)
     for i, label in enumerate(placed):
         if i:

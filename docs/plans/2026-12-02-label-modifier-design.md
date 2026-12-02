@@ -1,4 +1,4 @@
-# Pharmacy Label Modifier: Design
+# LabelKita: Design
 
 Date: 2026-12-02 · Owner: Zar · Status: updated with Zar's answers, for approval
 

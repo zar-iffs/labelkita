@@ -1,4 +1,4 @@
-# Pharmacy Label Modifier Implementation Plan
+# LabelKita Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -38,8 +38,8 @@
 ## File Structure
 
 ```
-pharmacy-label-modifier/
-  src/labelmod/
+labelkita/
+  src/labelkita/
     model.py          # dataclasses shared by all tasks
     phis_reader.py    # PhIS PDF -> list[PhisLabel]
     instruction.py    # instruction text -> InstructionSlots
@@ -55,12 +55,12 @@ pharmacy-label-modifier/
   fonts/                      # Noto fonts + OFL.txt
   tests/fixtures/sample-3-meds.pdf, tests/fixtures/phrases-test.csv
   tests/test_*.py
-  build/labelmod.spec         # PyInstaller
+  build/labelkita.spec         # PyInstaller
 ```
 
-Local user data (not in the repo): `%APPDATA%\LabelMod\local_phrases.csv` and `settings.json`. Neither holds patient data.
+Local user data (not in the repo): `%APPDATA%\LabelKita\local_phrases.csv` and `settings.json`. Neither holds patient data.
 
-## Shared model (`src/labelmod/model.py`, written in Task 1)
+## Shared model (`src/labelkita/model.py`, written in Task 1)
 
 ```python
 @dataclass(frozen=True)
@@ -112,7 +112,7 @@ class UnknownPhrases(Exception):
 ### Task 1: Repo, model and PhIS PDF reader
 
 **Files:**
-- Create: `pyproject.toml`, `src/labelmod/model.py`, `src/labelmod/phis_reader.py`, `tests/test_phis_reader.py`, `tests/fixtures/sample-3-meds.pdf`, `.gitignore`, `README.md`
+- Create: `pyproject.toml`, `src/labelkita/model.py`, `src/labelkita/phis_reader.py`, `tests/test_phis_reader.py`, `tests/fixtures/sample-3-meds.pdf`, `.gitignore`, `README.md`
 
 **Interfaces:**
 - Produces: `read_phis_pdf(path: Path) -> list[PhisLabel]`; raises `ReadError`. The model dataclasses above.
@@ -154,7 +154,7 @@ def test_wrapped_drug_name_is_joined(tmp_path):            # Review Focus 1
 
 ### Task 2: Instruction slots
 
-**Files:** Create `src/labelmod/instruction.py`, `tests/test_instruction.py`
+**Files:** Create `src/labelkita/instruction.py`, `tests/test_instruction.py`
 
 **Interfaces:**
 - Consumes: `PhisLabel.instruction_lines`
@@ -185,7 +185,7 @@ def test_unrecognised_first_line_keeps_whole_text_as_phrase():
 
 ### Task 3: Phrase table and translation
 
-**Files:** Create `src/labelmod/phrases.py`, `src/labelmod/translate.py`, `data/phrases.csv`, `tests/fixtures/phrases-test.csv`, `tests/test_phrases.py`, `tests/test_translate.py`
+**Files:** Create `src/labelkita/phrases.py`, `src/labelkita/translate.py`, `data/phrases.csv`, `tests/fixtures/phrases-test.csv`, `tests/test_phrases.py`, `tests/test_translate.py`
 
 **Interfaces:**
 - Consumes: `PhisLabel`, `parse_instruction`
@@ -240,7 +240,7 @@ def test_export_local_writes_only_local_rows(tmp_path): ...
 
 ### Task 4: Layout and rendering
 
-**Files:** Create `src/labelmod/layout.py`, `src/labelmod/render.py`, `fonts/*` (Noto Sans, Noto Sans SC, Noto Sans Tamil + OFL.txt), `data/pictograms/*.svg`, `tests/test_layout.py`, `tests/test_render.py`
+**Files:** Create `src/labelkita/layout.py`, `src/labelkita/render.py`, `fonts/*` (Noto Sans, Noto Sans SC, Noto Sans Tamil + OFL.txt), `data/pictograms/*.svg`, `tests/test_layout.py`, `tests/test_render.py`
 
 **Interfaces:**
 - Consumes: `LabelContent`
@@ -278,16 +278,16 @@ def test_render_writes_no_files(tmp_path, monkeypatch): ...   # chdir tmp_path, 
 - [ ] **Step 3: Implement.** Load bundled fonts with `QFontDatabase.addApplicationFont` and use a font family fallback list (Noto Sans → Noto Sans SC → Noto Sans Tamil) so Qt shapes Tamil correctly. Fit each block with `QFontMetricsF.boundingRect` and word wrap, stepping down 0.5 pt to the role's minimum.
 - [ ] **Step 4: Draw the pictogram set** as simple SVGs: `tablet`, `capsule`, `liquid_ml`, `morning`, `noon`, `evening`, `night`, `before_food`, `after_food`, `with_food`, `as_needed`, `do_not_chew`, `finish_course`, `keep_from_children`.
 - [ ] **Step 5: Run** tests. Expected: PASS.
-- [ ] **Step 6: Visual check.** Run `python -m labelmod.render tests/fixtures/sample-3-meds.pdf --all-combinations --out out/` (a dev-only helper that writes the fixture's fake data to PNGs) and send the PNGs to Zar to check the look and the Tamil rendering.
+- [ ] **Step 6: Visual check.** Run `python -m labelkita.render tests/fixtures/sample-3-meds.pdf --all-combinations --out out/` (a dev-only helper that writes the fixture's fake data to PNGs) and send the PNGs to Zar to check the look and the Tamil rendering.
 - [ ] **Step 7: Commit** `feat: lay out and render labels for all languages and layouts`.
 
 ### Task 5: Desktop app
 
-**Files:** Create `src/labelmod/app.py`, `src/labelmod/gui/main_window.py`, `src/labelmod/gui/unknown_phrases_dialog.py`, `tests/test_gui.py`
+**Files:** Create `src/labelkita/app.py`, `src/labelkita/gui/main_window.py`, `src/labelkita/gui/unknown_phrases_dialog.py`, `tests/test_gui.py`
 
 **Interfaces:**
 - Consumes: everything above.
-- Produces: `main() -> int` (entry point `labelmod`).
+- Produces: `main() -> int` (entry point `labelkita`).
 
 Screen: "Open PhIS PDF" button (also drag and drop) → language dropdown (Malay, 中文, தமிழ், Semai) → layout dropdown (Standard, Low vision, Hearing impaired) → label size setting → real-size previews of every output label, with a yellow "Contains unverified translation" banner when needed → "Print" (Windows print dialog, remembers the last printer). When `build_labels` raises `UnknownPhrases`, the dialog lists each missing item with the Malay text and an input for the translation and pictograms, plus "Your name". Saving calls `add_local` and rebuilds. Closing the PDF clears all patient data from memory.
 
@@ -299,14 +299,14 @@ Screen: "Open PhIS PDF" button (also drag and drop) → language dropdown (Malay
 
 ### Task 6: Sharing phrases and updates
 
-**Files:** Create `src/labelmod/updates.py`, `src/labelmod/gui/about_dialog.py`, `tests/test_updates.py`
+**Files:** Create `src/labelkita/updates.py`, `src/labelkita/gui/about_dialog.py`, `tests/test_updates.py`
 
 **Interfaces:**
 - Produces:
   - `check_for_update(current: str, fetch=urlopen) -> UpdateInfo | None` (reads `https://api.github.com/repos/<owner>/<repo>/releases/latest`; `UpdateInfo(version, data_zip_url, app_zip_url, notes)`)
   - `apply_data_update(zip_bytes: bytes, data_dir: Path) -> None` (replaces `phrases.csv` and `pictograms/` atomically; local file untouched)
 
-Data and app versions are tagged together (`vX.Y.Z`). The release has two assets: `labelmod-data.zip` and `labelmod-portable.zip`. The app applies data updates itself; for an app update it shows the notes and opens the download link (my call: self-replacing a running portable exe is fragile on locked-down PCs).
+Data and app versions are tagged together (`vX.Y.Z`). The release has two assets: `labelkita-data.zip` and `labelkita-portable.zip`. The app applies data updates itself; for an app update it shows the notes and opens the download link (my call: self-replacing a running portable exe is fragile on locked-down PCs).
 
 - [ ] **Step 1: Write failing tests** (Review Focus 5): newer verified master entry replaces older; local unverified entry for a different key survives; local entry for a key the update now verifies gives way to the master entry; `fetch` raising `URLError` returns a clear "No internet connection" result and changes nothing; a corrupt zip changes nothing; the request has no query string or body (nothing about the user is sent).
 - [ ] **Step 2: Run** `pytest tests/test_updates.py -v`. Expected: FAIL.
@@ -316,10 +316,10 @@ Data and app versions are tagged together (`vX.Y.Z`). The release has two assets
 
 ### Task 7: Portable build and release
 
-**Files:** Create `build/labelmod.spec`, `.github/workflows/release.yml`, update `README.md`
+**Files:** Create `build/labelkita.spec`, `.github/workflows/release.yml`, update `README.md`
 
-- [ ] **Step 1: PyInstaller one-folder build** (one-folder is flagged by antivirus far less than one-file) bundling `data/` and `fonts/`. Writable data goes to `%APPDATA%\LabelMod`, never next to the exe.
-- [ ] **Step 2: GitHub Actions workflow** on tag `v*`: run `pytest`, build on `windows-latest`, attach `labelmod-portable.zip` and `labelmod-data.zip` to the release.
+- [ ] **Step 1: PyInstaller one-folder build** (one-folder is flagged by antivirus far less than one-file) bundling `data/` and `fonts/`. Writable data goes to `%APPDATA%\LabelKita`, never next to the exe.
+- [ ] **Step 2: GitHub Actions workflow** on tag `v*`: run `pytest`, build on `windows-latest`, attach `labelkita-portable.zip` and `labelkita-data.zip` to the release.
 - [ ] **Step 3: Verify** by downloading the release zip on a Windows PC, unzipping to a USB stick or Desktop, opening the fixture PDF and printing one label per layout on the real printer. Expected: label lines up with the stock, nothing clipped.
 - [ ] **Step 4: README** for pharmacists: unzip and run, how to add a phrase, how to export additions, how to update.
 - [ ] **Step 5: Commit** `build: portable Windows release`.

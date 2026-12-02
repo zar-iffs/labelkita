@@ -20,9 +20,9 @@ from .phrases import template_problem
 
 # Set this to the repository that publishes releases. The releases must be readable
 # without signing in (a public repo, or a public repo just for releases).
-UPDATE_REPO = "git-zars/pharmacy-label-modifier"
+UPDATE_REPO = "zar-iffs/labelkita"
 RELEASES_URL = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
-DATA_ASSET, APP_ASSET = "labelmod-data.zip", "labelmod-portable.zip"
+DATA_ASSET, APP_ASSET = "labelkita-data.zip", "labelkita-portable.zip"
 REQUIRED_COLUMNS = {"kind", "key", "zh", "ta", "sem", "plain_ms", "pictograms", "added_by", "verified_by"}
 
 
@@ -46,7 +46,7 @@ def _ver(v: str) -> tuple[int, ...]:
 
 
 def _get(url: str, fetch, accept: str) -> bytes:
-    req = Request(url, headers={"Accept": accept, "User-Agent": "labelmod-updater"})
+    req = Request(url, headers={"Accept": accept, "User-Agent": "labelkita-updater"})
     try:
         with fetch(req, timeout=20) as r:
             return r.read()

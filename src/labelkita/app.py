@@ -4,9 +4,9 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from labelmod import __version__  # noqa: F401
-from labelmod.paths import user_dir
-from labelmod.phrases import MASTER_PATH, PhraseTable
+from labelkita import __version__  # noqa: F401
+from labelkita.paths import user_dir
+from labelkita.phrases import MASTER_PATH, PhraseTable
 
 
 def master_table_path() -> Path:
@@ -16,7 +16,7 @@ def master_table_path() -> Path:
 
 
 def build_window():
-    from labelmod.gui.main_window import MainWindow
+    from labelkita.gui.main_window import MainWindow
     home = user_dir()
     table = PhraseTable.load(master_table_path(), home / "local_phrases.csv")
     w = MainWindow(table, home / "settings.json")
@@ -27,15 +27,15 @@ def build_window():
 def main() -> int:
     from PySide6.QtWidgets import QApplication
     app = QApplication(sys.argv)
-    app.setApplicationName("Pharmacy Label Modifier")
-    from labelmod.gui import theme
+    app.setApplicationName("LabelKita")
+    from labelkita.gui import theme
     import json
     try:
         skin = json.loads((user_dir() / "settings.json").read_text(encoding="utf-8")).get("skin", theme.DEFAULT_SKIN)
     except (OSError, ValueError, AttributeError):
         skin = theme.DEFAULT_SKIN
     theme.apply(app, skin)
-    from labelmod.gui.logo import logo_icon
+    from labelkita.gui.logo import logo_icon
     app.setWindowIcon(logo_icon())
     w = build_window()
     w.show()

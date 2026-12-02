@@ -5,9 +5,9 @@ from urllib.error import URLError
 
 import pytest
 
-from labelmod.model import Language, PhraseEntry
-from labelmod.phrases import PhraseTable
-from labelmod.updates import UpdateError, apply_data_update, check_for_update, RELEASES_URL
+from labelkita.model import Language, PhraseEntry
+from labelkita.phrases import PhraseTable
+from labelkita.updates import UpdateError, apply_data_update, check_for_update, RELEASES_URL
 
 HEADER = "kind,key,zh,ta,sem,plain_ms,pictograms,added_by,verified_by\n"
 
@@ -19,8 +19,8 @@ class FakeResp(io.BytesIO):
 
 def release(tag="v0.2.0"):
     return {"tag_name": tag, "body": "New phrases", "assets": [
-        {"name": "labelmod-data.zip", "browser_download_url": "https://example.invalid/data.zip"},
-        {"name": "labelmod-portable.zip", "browser_download_url": "https://example.invalid/app.zip"}]}
+        {"name": "labelkita-data.zip", "browser_download_url": "https://example.invalid/data.zip"},
+        {"name": "labelkita-portable.zip", "browser_download_url": "https://example.invalid/app.zip"}]}
 
 
 def test_newer_release_is_reported():
@@ -89,8 +89,8 @@ def test_zip_with_unsafe_paths_rejected(tmp_path):
 
 
 def test_downloaded_pictograms_take_priority(tmp_path, monkeypatch):
-    monkeypatch.setenv("LABELMOD_HOME", str(tmp_path))
-    from labelmod.render import pictogram_path, PICTOGRAM_DIR
+    monkeypatch.setenv("LABELKITA_HOME", str(tmp_path))
+    from labelkita.render import pictogram_path, PICTOGRAM_DIR
     assert pictogram_path("night") == PICTOGRAM_DIR / "night.svg"
     apply_data_update(data_zip(HEADER, icons=("night", "brand_new")), tmp_path / "data")
     assert pictogram_path("night") == tmp_path / "data" / "pictograms" / "night.svg"
@@ -99,8 +99,8 @@ def test_downloaded_pictograms_take_priority(tmp_path, monkeypatch):
 
 
 def test_about_dialog_update_flow(qtbot, tmp_path, monkeypatch):
-    monkeypatch.setenv("LABELMOD_HOME", str(tmp_path))
-    from labelmod.gui.about_dialog import AboutDialog
+    monkeypatch.setenv("LABELKITA_HOME", str(tmp_path))
+    from labelkita.gui.about_dialog import AboutDialog
     zipped = data_zip(HEADER + "phrase,zz,新,,,,,x,v\n")
 
     def fetch(req, timeout=0):
@@ -118,8 +118,8 @@ def test_about_dialog_update_flow(qtbot, tmp_path, monkeypatch):
 
 
 def test_about_dialog_offline_message(qtbot, tmp_path, monkeypatch):
-    monkeypatch.setenv("LABELMOD_HOME", str(tmp_path))
-    from labelmod.gui.about_dialog import AboutDialog
+    monkeypatch.setenv("LABELKITA_HOME", str(tmp_path))
+    from labelkita.gui.about_dialog import AboutDialog
     def fetch(req, timeout=0):
         raise URLError("x")
     d = AboutDialog(PhraseTable.load(tmp_path / "x.csv", None), on_data_updated=lambda: None, fetch=fetch)
@@ -129,8 +129,8 @@ def test_about_dialog_offline_message(qtbot, tmp_path, monkeypatch):
 
 
 def test_about_dialog_export(qtbot, tmp_path, monkeypatch):
-    monkeypatch.setenv("LABELMOD_HOME", str(tmp_path))
-    from labelmod.gui.about_dialog import AboutDialog
+    monkeypatch.setenv("LABELKITA_HOME", str(tmp_path))
+    from labelkita.gui.about_dialog import AboutDialog
     t = PhraseTable.load(tmp_path / "x.csv", tmp_path / "local.csv")
     t.add_local(PhraseEntry(key="q", kind="phrase", zh="Q", added_by="p"))
     d = AboutDialog(t, on_data_updated=lambda: None)

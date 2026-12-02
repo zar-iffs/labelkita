@@ -2,9 +2,9 @@ import shutil
 
 import pytest
 
-from labelmod.gui.main_window import MainWindow
-from labelmod.model import Language, Layout
-from labelmod.phrases import PhraseTable
+from labelkita.gui.main_window import MainWindow
+from labelkita.model import Language, Layout
+from labelkita.phrases import PhraseTable
 from conftest import FIX
 
 
@@ -75,12 +75,12 @@ def test_closing_document_clears_patient_data(win):
 
 
 def test_does_not_fit_blocks_print(win, monkeypatch):
-    from labelmod import gui
-    from labelmod.layout import DoesNotFit
+    from labelkita import gui
+    from labelkita.layout import DoesNotFit
 
     def boom(c, size):
         raise DoesNotFit("drug")
-    monkeypatch.setattr("labelmod.gui.main_window.layout_label", boom)
+    monkeypatch.setattr("labelkita.gui.main_window.layout_label", boom)
     win.open_pdf(FIX / "sample-3-meds.pdf")
     win.set_choice(Language.CHINESE, Layout.STANDARD)
     assert "too long" in win.message.text() and not win.print_button.isEnabled()
@@ -102,7 +102,7 @@ def test_print_sends_every_label(win, monkeypatch, tmp_path):
 
 
 def test_label_size_setting_is_remembered(win, qtbot, tmp_path):
-    from labelmod.layout import LabelSize
+    from labelkita.layout import LabelSize
     win.set_label_size(LabelSize.FISICIEN_80x60)
     table = PhraseTable.load(tmp_path / "master.csv", tmp_path / "local.csv")
     w2 = MainWindow(table, tmp_path / "settings.json"); qtbot.addWidget(w2)
@@ -122,7 +122,7 @@ def test_previews_are_full_size_and_old_ones_removed(win):
 
 
 def test_dialog_refuses_template_without_placeholders(win, tmp_path):        # review #3
-    from labelmod.gui.unknown_phrases_dialog import UnknownPhrasesDialog
+    from labelkita.gui.unknown_phrases_dialog import UnknownPhrasesDialog
     d = UnknownPhrasesDialog([("template", "dose_line", Language.SEMAI)], win.table, win)
     d.name_edit.setText("A")
     d.set_translation(0, "{dose} {unit}")
@@ -147,13 +147,13 @@ def test_unknown_wording_with_patient_details_is_not_saved(win, tmp_path, make_p
 def test_unexpected_error_in_rebuild_shows_message(win, monkeypatch):        # review #4
     def boom(*a):
         raise KeyError("x")
-    monkeypatch.setattr("labelmod.gui.main_window.build_labels", boom)
+    monkeypatch.setattr("labelkita.gui.main_window.build_labels", boom)
     win.open_pdf(FIX / "sample-3-meds.pdf")
     assert "went wrong" in win.message.text() and not win.print_button.isEnabled()
 
 
 def test_malay_is_not_offered_as_a_language(win):
-    from labelmod.gui.main_window import LANGS
+    from labelkita.gui.main_window import LANGS
     assert Language.MALAY not in [l for l, *_ in LANGS]
     assert win.lang_box.currentData() is Language.CHINESE
 
@@ -199,14 +199,14 @@ def test_header_has_icon_buttons(win):
 
 
 def test_help_dialog_has_how_it_works_and_faq(win, qtbot):
-    from labelmod.gui.help_dialog import HelpDialog
+    from labelkita.gui.help_dialog import HelpDialog
     d = HelpDialog(win); qtbot.addWidget(d)
     text = d.all_text()
     assert "How this works" in text and "FAQ" in text and "PhIS" in text and "verified" in text
 
 
 def test_contribute_add_word(win, qtbot):
-    from labelmod.gui.contribute_dialog import ContributeDialog
+    from labelkita.gui.contribute_dialog import ContributeDialog
     d = ContributeDialog(win.table, win); qtbot.addWidget(d)
     d.kind_box.setCurrentIndex([k for k, _ in d.KINDS].index("phrase"))
     d.key_edit.setText("sebelum tidur")
@@ -222,9 +222,9 @@ def test_contribute_add_word(win, qtbot):
 
 def test_contribute_add_pictogram_and_export(win, qtbot, tmp_path, monkeypatch):
     import zipfile
-    monkeypatch.setenv("LABELMOD_HOME", str(tmp_path / "home"))
-    from labelmod.gui.contribute_dialog import ContributeDialog
-    from labelmod.render import pictogram_path
+    monkeypatch.setenv("LABELKITA_HOME", str(tmp_path / "home"))
+    from labelkita.gui.contribute_dialog import ContributeDialog
+    from labelkita.render import pictogram_path
     svg = tmp_path / "With Water!.svg"
     svg.write_text("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><circle cx='5' cy='5' r='4'/></svg>")
     d = ContributeDialog(win.table, win); qtbot.addWidget(d)
@@ -282,7 +282,7 @@ def test_nothing_ticked_disables_print(win):
 
 
 def test_app_logo_is_used(win):
-    from labelmod.gui.logo import LOGO_SVG, logo_pixmap
+    from labelkita.gui.logo import LOGO_SVG, logo_pixmap
     assert LOGO_SVG.exists()
     assert not win.windowIcon().isNull()
     assert not logo_pixmap(64).isNull()
@@ -294,7 +294,7 @@ def test_light_glass_is_the_default_skin(win):
 
 
 def test_skin_button_switches_to_dark_and_is_remembered(win, qtbot, tmp_path):
-    from labelmod.gui import theme
+    from labelkita.gui import theme
     win.skin_button.click()
     assert win.skin == "dark" and "#0E1433" in win.styleSheet()
     table = PhraseTable.load(tmp_path / "master.csv", tmp_path / "local.csv")
@@ -306,8 +306,8 @@ def test_skin_button_switches_to_dark_and_is_remembered(win, qtbot, tmp_path):
 
 
 def test_skin_switch_keeps_ticks_and_does_not_change_printed_labels(win, tmp_path):
-    from labelmod.render import render_preview
-    from labelmod.gui import theme
+    from labelkita.render import render_preview
+    from labelkita.gui import theme
     win.open_pdf(FIX / "sample-3-meds.pdf")
     before = [render_preview(p, 150) for p in win._placed]
     win.tick_boxes[1].setChecked(False)
@@ -320,7 +320,7 @@ def test_skin_switch_keeps_ticks_and_does_not_change_printed_labels(win, tmp_pat
 
 
 def test_every_skin_fills_every_colour():
-    from labelmod.gui import theme
+    from labelkita.gui import theme
     for name in theme.SKINS:
         css = theme.stylesheet(name)
         assert "{" in css and "CHECK_ICON" not in css

@@ -6,12 +6,12 @@ from dataclasses import replace
 import pdfplumber
 import pytest
 
-from labelmod.layout import DoesNotFit, LabelSize, layout_label
-from labelmod.model import Language, Layout
-from labelmod.phis_reader import read_phis_pdf
-from labelmod.phrases import MASTER_PATH, PhraseTable
-from labelmod.render import render_pdf_bytes, render_preview
-from labelmod.translate import build_labels
+from labelkita.layout import DoesNotFit, LabelSize, layout_label
+from labelkita.model import Language, Layout
+from labelkita.phis_reader import read_phis_pdf
+from labelkita.phrases import MASTER_PATH, PhraseTable
+from labelkita.render import render_pdf_bytes, render_preview
+from labelkita.translate import build_labels
 from conftest import FIX
 
 PICTOS = ["morning", "noon", "evening", "night", "before_food",
@@ -137,7 +137,7 @@ def test_text_that_cannot_fit_raises(qapp, labels, table):
 
 
 def test_pictograms_placed_and_all_svgs_exist(qapp, labels, table):
-    from labelmod.render import PICTOGRAM_DIR
+    from labelkita.render import PICTOGRAM_DIR
     for name in PICTOS:
         assert (PICTOGRAM_DIR / f"{name}.svg").exists(), name
     c = content(labels, table, Language.CHINESE, Layout.HEARING)[0]
@@ -169,7 +169,7 @@ def test_render_writes_no_files(qapp, labels, table, tmp_path, monkeypatch):
 @pytest.mark.parametrize("layout", list(Layout))
 def test_drawn_text_needs_no_more_room_than_measured(qapp, labels, table, dpi, lang, layout):
     """Clipping guard: on any printer resolution, each text block fits its rect."""
-    from labelmod.render import needed_height_mm
+    from labelkita.render import needed_height_mm
     for i in range(3):
         for c in content(labels, table, lang, layout, i):
             for t in layout_label(c, LabelSize.STANDARD_90x60).texts:

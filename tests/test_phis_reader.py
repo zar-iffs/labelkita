@@ -1,7 +1,7 @@
 import pytest
 
-from labelmod.model import ReadError
-from labelmod.phis_reader import read_phis_pdf
+from labelkita.model import ReadError
+from labelkita.phis_reader import read_phis_pdf
 from conftest import FIX
 
 

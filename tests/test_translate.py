@@ -1,9 +1,9 @@
 import pytest
 
-from labelmod.model import Language, Layout, UnknownPhrases
-from labelmod.phis_reader import read_phis_pdf
-from labelmod.phrases import PhraseTable
-from labelmod.translate import build_labels
+from labelkita.model import Language, Layout, UnknownPhrases
+from labelkita.phis_reader import read_phis_pdf
+from labelkita.phrases import PhraseTable
+from labelkita.translate import build_labels
 from conftest import FIX
 
 ALL_ROLES = {"facility", "address", "patient", "ic_rn", "drug", "dose", "indication",
@@ -144,7 +144,7 @@ def test_template_with_bad_braces_is_treated_as_unknown(labels, tmp_path):      
 
 
 def test_template_problem_messages():
-    from labelmod.phrases import template_problem
+    from labelkita.phrases import template_problem
     assert template_problem("dose_line", "每次{dose}{unit}，每天{tpd}次") is None
     assert "{tpd}" in template_problem("dose_line", "每次{dose}{unit}")
     assert template_problem("indication", "治疗：{x}") is None
