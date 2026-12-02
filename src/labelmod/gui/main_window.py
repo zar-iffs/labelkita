@@ -26,7 +26,7 @@ LANGS = [(Language.MALAY, "Bahasa Melayu"), (Language.CHINESE, "中文 (Chinese)
 LAYOUTS = [(Layout.STANDARD, "Standard"), (Layout.LOW_VISION, "Low vision (2 labels per medicine)"),
            (Layout.HEARING, "Hearing impaired (pictures)")]
 SIZES = [(LabelSize.STANDARD_90x60, "9 x 6 cm"), (LabelSize.FISICIEN_80x60, "8 x 6 cm (FiSiCien)")]
-PREVIEW_DPI = 200
+PREVIEW_DPI = 140  # a little larger than real size on a typical screen
 
 
 class MainWindow(QMainWindow):
@@ -163,9 +163,11 @@ class MainWindow(QMainWindow):
             return
         for p in self._placed:
             lbl = QLabel()
-            lbl.setPixmap(QPixmap.fromImage(render_preview(p, PREVIEW_DPI)))
+            pm = QPixmap.fromImage(render_preview(p, PREVIEW_DPI))
+            lbl.setPixmap(pm)
+            lbl.setFixedSize(pm.size())
             lbl.setStyleSheet("border:1px solid #888; background:white;")
-            self._preview_layout.insertWidget(self._preview_layout.count() - 1, lbl)
+            self._preview_layout.insertWidget(self._preview_layout.count() - 1, lbl, 0, Qt.AlignmentFlag.AlignLeft)
         self.unverified_banner.setVisible(any(p.unverified for p in self._placed))
         self.message.setText(f"{len(self._labels)} medicine(s), {len(self._placed)} label(s) ready to print.")
         self.print_button.setEnabled(True)
@@ -188,6 +190,7 @@ class MainWindow(QMainWindow):
         while self._preview_layout.count() > 1:
             w = self._preview_layout.takeAt(0).widget()
             if w:
+                w.setParent(None)
                 w.deleteLater()
 
     def preview_count(self) -> int:
