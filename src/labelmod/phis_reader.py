@@ -56,6 +56,8 @@ def _field(page_no: int, texts: list[str], label: str, *, stop: str | None = Non
 
 
 def _read_page(page_no: int, page) -> PhisLabel:
+    """Every line on the page must belong to a field. Any line we can't place stops the read,
+    so nothing printed on the PhIS label is ever silently dropped."""
     lines = _lines(page)
     if not lines:
         raise ReadError(f"page {page_no}: no readable text (is this a scanned image?)")
@@ -63,11 +65,15 @@ def _read_page(page_no: int, page) -> PhisLabel:
     if len(texts) < 3:
         raise ReadError(f"page {page_no}: too little text to be a PhIS label")
 
-    def idx(pred, what: str) -> int:
-        for i, t in enumerate(texts):
-            if pred(t):
+    def find(pred, what: str, start: int = 0) -> int:
+        for i in range(start, len(texts)):
+            if pred(texts[i]):
                 return i
         raise ReadError(f"page {page_no}: could not find '{what}' on the label")
+
+    def unexpected(i: int):
+        return ReadError(f"page {page_no}: unexpected line '{texts[i]}'. The label layout isn't recognised, "
+                         "so it won't be converted.")
 
     patient = _field(page_no, texts, "Nama:")
     ic = _field(page_no, texts, "No. KP:", stop="RN:")
@@ -76,23 +82,45 @@ def _read_page(page_no: int, page) -> PhisLabel:
     date = _field(page_no, texts, "Tarikh:")
     prepared_by = _field(page_no, texts, "Disediakan oleh:")
 
-    i_ic = idx(lambda t: "No. KP:" in t or "RN:" in t, "No. KP")
-    i_untuk = idx(lambda t: t.startswith("Untuk "), "Untuk")
-    indication = texts[i_untuk][len("Untuk "):].strip()
-
-    i_ambil = next((i for i in range(i_ic + 1, i_untuk) if texts[i].startswith("Ambil")), None)
+    i_nama = find(lambda t: t.startswith("Nama:"), "Nama")
+    if i_nama < 2:
+        raise ReadError(f"page {page_no}: could not find the clinic name and address above 'Nama'")
+    i_ic = i_nama + 1
+    while i_ic + 1 < len(texts) and ("No. KP:" in texts[i_ic + 1] or texts[i_ic + 1].startswith("RN:")):
+        i_ic += 1
+    if not ("No. KP:" in texts[i_ic] or "RN:" in texts[i_ic]):
+        raise unexpected(i_ic)
+    i_ambil = next((i for i in range(i_ic + 1, len(texts)) if texts[i].startswith("Ambil")), None)
     if i_ambil is None:
         raise ReadError(f"page {page_no}: could not find the instruction (a line starting 'Ambil')")
+    i_untuk = find(lambda t: t.startswith("Untuk "), "Untuk", i_ambil)
+    i_kuant = find(lambda t: "Kuantiti:" in t, "Kuantiti", i_untuk)
 
     drug_lines = texts[i_ic + 1:i_ambil]
     if not drug_lines:
         raise ReadError(f"page {page_no}: could not find the drug name")
     instruction_lines = texts[i_ambil:i_untuk]
+    # an indication may wrap onto more lines; keep all of them
+    indication = " ".join([texts[i_untuk][len("Untuk "):].strip(), *texts[i_untuk + 1:i_kuant]]).strip()
+
+    i = i_kuant + 1
+    if i < len(texts) and texts[i].startswith("Tarikh:"):
+        i += 1
+    if i >= len(texts) or not texts[i].startswith("Disediakan oleh:"):
+        raise unexpected(min(i, len(texts) - 1)) if i < len(texts) else ReadError(
+            f"page {page_no}: could not find 'Disediakan oleh' on the label")
+    i += 1
+    if i >= len(texts) or not texts[i].startswith("JAUHKAN"):
+        raise unexpected(i) if i < len(texts) else ReadError(
+            f"page {page_no}: could not find the warning line (JAUHKAN ...)")
+    warning = texts[i]
+    if i + 1 < len(texts):
+        raise unexpected(i + 1)
 
     return PhisLabel(
         page=page_no,
         facility_name=texts[0],
-        facility_address=texts[1],
+        facility_address=" ".join(texts[1:i_nama]),
         patient_name=patient,
         ic_number=ic,
         rn=rn,
@@ -102,5 +130,5 @@ def _read_page(page_no: int, page) -> PhisLabel:
         quantity=quantity,
         date=date,
         prepared_by=prepared_by,
-        warning=texts[-1],
+        warning=warning,
     )

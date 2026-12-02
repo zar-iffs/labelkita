@@ -9,7 +9,7 @@ import re
 from .model import InstructionSlots
 
 _FIRST = re.compile(
-    r"^Ambil (?P<dose>[\d½¼¾.\/]+) (?P<unit>\S+)(?: (?P<tpd>\d+) kali sehari)?(?: (?P<rest>.+))?$")
+    r"^Ambil (?P<dose>\d+ \d+/\d+|[\d½¼¾.\/]+) (?P<unit>[^\d\s½¼¾.\/]\S*)(?: (?P<tpd>\d+) kali sehari)?(?: (?P<rest>.+))?$")
 
 
 def _clean(s: str) -> str:

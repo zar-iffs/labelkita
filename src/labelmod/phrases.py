@@ -7,6 +7,7 @@ always wins; otherwise a local entry overrides the master one.
 from __future__ import annotations
 
 import csv
+import re
 from dataclasses import asdict
 from pathlib import Path
 
@@ -14,6 +15,31 @@ from .model import PhraseEntry
 
 MASTER_PATH = Path(__file__).parent / "data" / "phrases.csv"
 COLUMNS = ["kind", "key", "zh", "ta", "sem", "plain_ms", "pictograms", "added_by", "verified_by"]
+
+
+TEMPLATE_FIELDS = {"dose_line": {"dose", "unit", "tpd"}, "dose_line_no_freq": {"dose", "unit"},
+                   "indication": {"x"}}
+
+
+def template_problem(key: str, text: str) -> str | None:
+    """None if this template text is safe to use, else a plain explanation.
+
+    A template must contain each of its placeholders exactly once and no other braces, so a
+    translation can never drop the dose or the frequency."""
+    need = TEMPLATE_FIELDS.get(key)
+    if need is None or not text:
+        return None
+    found = re.findall(r"\{([^{}]*)\}", text)
+    leftover = re.sub(r"\{[^{}]*\}", "", text)
+    if "{" in leftover or "}" in leftover:
+        return "has an unmatched { or }"
+    missing = [f"{{{n}}}" for n in sorted(need) if found.count(n) != 1]
+    extra = [f"{{{n}}}" for n in found if n not in need]
+    if missing:
+        return "must contain " + ", ".join(missing) + " exactly once"
+    if extra:
+        return "contains unknown placeholder " + ", ".join(extra)
+    return None
 
 
 def norm(key: str) -> str:
@@ -29,10 +55,12 @@ def _read(path: Path, source: str) -> dict[tuple[str, str], PhraseEntry]:
             kind, key = (row.get("kind") or "").strip(), " ".join((row.get("key") or "").split())
             if not kind or not key:
                 continue
+            texts = {c: (row.get(c) or "").strip() for c in ("zh", "ta", "sem", "plain_ms")}
+            if kind == "template":
+                texts = {c: ("" if template_problem(key, v) else v) for c, v in texts.items()}
             out[(kind, norm(key))] = PhraseEntry(
                 key=key, kind=kind,
-                zh=(row.get("zh") or "").strip(), ta=(row.get("ta") or "").strip(),
-                sem=(row.get("sem") or "").strip(), plain_ms=(row.get("plain_ms") or "").strip(),
+                zh=texts["zh"], ta=texts["ta"], sem=texts["sem"], plain_ms=texts["plain_ms"],
                 pictograms=[p.strip() for p in (row.get("pictograms") or "").split(";") if p.strip()],
                 added_by=(row.get("added_by") or "").strip(),
                 verified_by=(row.get("verified_by") or "").strip(),

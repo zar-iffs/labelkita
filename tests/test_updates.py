@@ -137,3 +137,11 @@ def test_about_dialog_export(qtbot, tmp_path, monkeypatch):
     qtbot.addWidget(d)
     d.export_additions(tmp_path / "out.csv")
     assert "1 " in d.status.text() and (tmp_path / "out.csv").exists()
+
+
+def test_update_with_broken_template_is_rejected(tmp_path):                 # review #3
+    data_dir = tmp_path / "data"
+    apply_data_update(data_zip(HEADER + "phrase,a,OLD,,,,,x,\n"), data_dir)
+    with pytest.raises(UpdateError, match="dose_line"):
+        apply_data_update(data_zip(HEADER + "template,dose_line,每次{dose}{unit},,,,,x,v\n"), data_dir)
+    assert "OLD" in (data_dir / "phrases.csv").read_text(encoding="utf-8")

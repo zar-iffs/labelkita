@@ -157,6 +157,10 @@ class MainWindow(QMainWindow):
             self.message.setText(f"{len(e.missing)} item(s) need a translation before printing.")
             self._ask_unknown(e.missing)
             return
+        except Exception as e:  # never leave the pharmacist with a stale screen
+            self.message.setText(f"Something went wrong building the labels ({type(e).__name__}). "
+                                 "Nothing will be printed.")
+            return
         try:
             self._placed = [layout_label(c, self.label_size) for c in contents]
         except DoesNotFit as e:
@@ -182,8 +186,25 @@ class MainWindow(QMainWindow):
             "Printing needs a translation for every item. Choose another language or add the translation."))
         d.open()
 
+    def _contains_patient_details(self, text: str) -> bool:
+        t = " ".join(text.split()).casefold()
+        for lab in self._labels:
+            for v in (lab.patient_name, lab.ic_number, lab.rn):
+                v = " ".join(v.split()).casefold()
+                if v and v in t:
+                    return True
+        return False
+
     def _save_unknown(self, d: UnknownPhrasesDialog) -> None:
-        for e in d.entries():
+        entries = d.entries()
+        if any(self._contains_patient_details(e.key) or
+               any(self._contains_patient_details(x) for x in (e.zh, e.ta, e.sem, e.plain_ms))
+               for e in entries):
+            self.unknown_dialog = None
+            self.message.setText("This wording contains the patient's details, so it can't be saved to the "
+                                 "phrase list. Use the Malay label for this medicine instead.")
+            return
+        for e in entries:
             self.table.add_local(e)
         self.unknown_dialog = None
         self.rebuild()

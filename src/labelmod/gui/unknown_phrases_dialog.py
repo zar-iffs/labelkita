@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QGridLayo
                                QLineEdit, QVBoxLayout)
 
 from ..model import Language, PhraseEntry
-from ..phrases import PhraseTable
+from ..phrases import PhraseTable, template_problem
 
 KIND_NAMES = {"unit": "Unit", "phrase": "Instruction", "indication": "Indication", "warning": "Warning",
               "template": "Sentence pattern"}
@@ -27,7 +27,8 @@ class UnknownPhrasesDialog(QDialog):
         lay.addWidget(QLabel(
             f"These words from the PhIS label are not in the phrase list yet for {', '.join(langs)}.\n"
             "Only fill this in if you speak the language. Your entry is used straight away and is marked "
-            "'not yet verified' until a verifier checks it."))
+            "'not yet verified' until a verifier checks it.\n"
+            "Never type patient names, IC numbers or other personal details here."))
         box = QGroupBox("Translations")
         grid = QGridLayout(box)
         for col, h in enumerate(["Type", "Malay (from PhIS)", "Translation", "Pictograms (optional)"]):
@@ -52,6 +53,9 @@ class UnknownPhrasesDialog(QDialog):
         self.name_edit.textChanged.connect(self._validate)
         form.addRow("Your name", self.name_edit)
         lay.addLayout(form)
+        self.problem = QLabel("")
+        self.problem.setStyleSheet("color:#b00000;")
+        lay.addWidget(self.problem)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         self.ok_button = self.buttons.button(QDialogButtonBox.StandardButton.Save)
         self.buttons.accepted.connect(self.accept)
@@ -66,7 +70,16 @@ class UnknownPhrasesDialog(QDialog):
         self._edits[i][0].setText(text)
 
     def _validate(self) -> None:
-        ok = bool(self.name_edit.text().strip()) and all(t.text().strip() for t, _ in self._edits)
+        problems = []
+        for (kind, key, _), (tr, _) in zip(self._missing, self._edits):
+            if kind == "template" and tr.text().strip():
+                p = template_problem(key, tr.text().strip())
+                if p:
+                    problems.append(f"The sentence pattern {p}.")
+        ok = (bool(self.name_edit.text().strip()) and all(t.text().strip() for t, _ in self._edits)
+              and not problems)
+        if hasattr(self, "problem"):
+            self.problem.setText(" ".join(problems))
         self.ok_button.setEnabled(ok)
 
     def entries(self) -> list[PhraseEntry]:

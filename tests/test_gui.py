@@ -119,3 +119,34 @@ def test_previews_are_full_size_and_old_ones_removed(win):
     assert len(labels) == 6
     for l in labels:
         assert l.minimumSize() == l.pixmap().size()
+
+
+def test_dialog_refuses_template_without_placeholders(win, tmp_path):        # review #3
+    from labelmod.gui.unknown_phrases_dialog import UnknownPhrasesDialog
+    d = UnknownPhrasesDialog([("template", "dose_line", Language.SEMAI)], win.table, win)
+    d.name_edit.setText("A")
+    d.set_translation(0, "{dose} {unit}")
+    assert not d.ok_button.isEnabled()
+    d.set_translation(0, "{dose} {unit} x{tpd}")
+    assert d.ok_button.isEnabled()
+
+
+def test_unknown_wording_with_patient_details_is_not_saved(win, tmp_path, make_pdf):   # review #6
+    from dataclasses import replace
+    win.open_pdf(FIX / "sample-3-meds.pdf")
+    win._labels = [replace(win._labels[0], instruction_lines=["Sapu pada kaki ALI BIN CONTOH"])]
+    win.set_choice(Language.CHINESE, Layout.STANDARD)
+    d = win.unknown_dialog
+    d.set_translation(0, "x"); d.name_edit.setText("A")
+    d.accept()
+    assert win.table.local_entries() == []
+    assert "patient" in win.message.text().lower()
+    assert not (tmp_path / "local.csv").exists() or "ALI" not in (tmp_path / "local.csv").read_text()
+
+
+def test_unexpected_error_in_rebuild_shows_message(win, monkeypatch):        # review #4
+    def boom(*a):
+        raise KeyError("x")
+    monkeypatch.setattr("labelmod.gui.main_window.build_labels", boom)
+    win.open_pdf(FIX / "sample-3-meds.pdf")
+    assert "went wrong" in win.message.text() and not win.print_button.isEnabled()

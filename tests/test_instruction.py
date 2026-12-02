@@ -28,3 +28,13 @@ def test_unrecognised_first_line_keeps_whole_text_as_phrase():
 def test_extra_spaces_are_collapsed():
     s = parse_instruction(["Ambil  1 biji  2 kali sehari ", " selepas  makan"])
     assert (s.dose, s.times_per_day, s.phrases) == ("1", "2", ["selepas makan"])
+
+
+def test_mixed_number_dose():                                        # review #5
+    s = parse_instruction(["Ambil 1 1/2 biji 2 kali sehari"])
+    assert (s.dose, s.unit, s.times_per_day) == ("1 1/2", "biji", "2")
+
+
+def test_numeric_unit_is_never_accepted():                           # review #5
+    s = parse_instruction(["Ambil 1 2/3 3/4 biji 2 kali sehari"])
+    assert s.dose == "" and s.phrases == ["Ambil 1 2/3 3/4 biji 2 kali sehari"]

@@ -16,6 +16,8 @@ from pathlib import Path, PurePosixPath
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
+from .phrases import template_problem
+
 # Set this to the repository that publishes releases. The releases must be readable
 # without signing in (a public repo, or a public repo just for releases).
 UPDATE_REPO = "git-zars/pharmacy-label-modifier"
@@ -90,6 +92,13 @@ def apply_data_update(zip_bytes: bytes, data_dir: Path) -> None:
         header = next(csv.reader(io.StringIO(text)), [])
         if not REQUIRED_COLUMNS <= set(header):
             raise UpdateError("The downloaded phrase list is not in the expected format. Nothing was changed.")
+        for row in csv.DictReader(io.StringIO(text)):
+            if (row.get("kind") or "").strip() == "template":
+                for col in ("zh", "ta", "sem", "plain_ms"):
+                    problem = template_problem((row.get("key") or "").strip(), (row.get(col) or "").strip())
+                    if problem:
+                        raise UpdateError(f"The downloaded phrase list has a broken sentence pattern "
+                                          f"('{row.get('key')}' in {col} {problem}). Nothing was changed.")
         data_dir.parent.mkdir(parents=True, exist_ok=True)
         staging = Path(tempfile.mkdtemp(prefix=".update-", dir=data_dir.parent))
         try:

@@ -23,7 +23,8 @@ BASE_LINES = [
 
 
 def write_label_pdf(path: Path, drug_lines=("METFORMIN HCL 500MG TABLET",), drop: str | None = None,
-                    instruction=None, blank=False) -> Path:
+                    instruction=None, blank=False, after_untuk=(), indication=("Untuk kencing manis",),
+                    footer=None, address=("Jalan Ujian 1, 00000 Bandar Sampel. Tel: 00-0000 0000",)) -> Path:
     w, h = 90 * mm, 60 * mm
     c = canvas.Canvas(str(path), pagesize=(w, h))
     if not blank:
@@ -43,6 +44,20 @@ def write_label_pdf(path: Path, drug_lines=("METFORMIN HCL 500MG TABLET",), drop
                 text = "|".join(p for p in text.split("|") if drop not in p)
                 if not text:
                     continue
+            if text and text.startswith("Untuk"):
+                for t in indication:
+                    c.setFont(font, size); c.drawString(9, y, t); y -= size + 3
+                for t in after_untuk:
+                    c.setFont(font, size); c.drawString(9, y, t); y -= size + 3
+                continue
+            if text and text.startswith("Jalan"):
+                for t in address:
+                    c.setFont(font, size); c.drawCentredString(w / 2, y, t); y -= size + 3
+                continue
+            if drop and drop in text:
+                text = "|".join(p for p in text.split("|") if drop not in p)
+                if not text:
+                    continue
             c.setFont(font, size)
             parts = text.split("|")
             if centred:
@@ -53,7 +68,9 @@ def write_label_pdf(path: Path, drug_lines=("METFORMIN HCL 500MG TABLET",), drop
                     c.drawRightString(w - 9, y, parts[1])
             y -= size + 3
         c.setFont("Helvetica-Bold", 5.5)
-        c.drawCentredString(w / 2, 8, "JAUHKAN DARIPADA KANAK-KANAK")
+        c.drawCentredString(w / 2, 14 if footer else 8, "JAUHKAN DARIPADA KANAK-KANAK")
+        if footer:
+            c.setFont("Helvetica", 5); c.drawCentredString(w / 2, 6, footer)
     c.showPage(); c.save()
     return path
 

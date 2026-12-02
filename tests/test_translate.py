@@ -121,3 +121,31 @@ def test_malay_hearing_with_empty_table_falls_back_to_original_wording(labels, t
     empty = tmp_path / "e.csv"; empty.write_text("kind,key,zh,ta,sem,plain_ms,pictograms,added_by,verified_by\n")
     [c] = build_labels([labels[0]], Language.MALAY, Layout.HEARING, PhraseTable.load(empty, None))
     assert ("instruction", "1 biji, 2 kali sehari, selepas makan") in c.lines
+
+
+def _table_with(tmp_path, old, new):
+    p = tmp_path / "m.csv"
+    p.write_text((FIX / "phrases-test.csv").read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+    return PhraseTable.load(p, None)
+
+
+def test_template_missing_a_placeholder_is_treated_as_unknown(labels, tmp_path):   # review #3
+    t = _table_with(tmp_path, "每次{dose}{unit}，每天{tpd}次", "每次{dose}{unit}")
+    with pytest.raises(UnknownPhrases) as e:
+        build_labels([labels[0]], Language.CHINESE, Layout.STANDARD, t)
+    assert ("template", "dose_line", Language.CHINESE) in e.value.missing
+
+
+def test_template_with_bad_braces_is_treated_as_unknown(labels, tmp_path):        # review #4
+    t = _table_with(tmp_path, "每次{dose}{unit}，每天{tpd}次", "每次{剂量}{dose}{unit}{tpd}")
+    with pytest.raises(UnknownPhrases):
+        build_labels([labels[0]], Language.CHINESE, Layout.STANDARD, t)
+
+
+def test_template_problem_messages():
+    from labelmod.phrases import template_problem
+    assert template_problem("dose_line", "每次{dose}{unit}，每天{tpd}次") is None
+    assert "{tpd}" in template_problem("dose_line", "每次{dose}{unit}")
+    assert template_problem("indication", "治疗：{x}") is None
+    assert template_problem("indication", "治疗：{x} {y}")
+    assert template_problem("dose_line", "{dose}{unit}{tpd} {")
