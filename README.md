@@ -2,7 +2,7 @@
 
 An offline Windows app that turns a label PDF saved from PhIS into labels a patient can understand:
 
-- **Languages:** Chinese, Tamil, Semai (Malay kept in small type for the pharmacist to check)
+- **Languages:** Chinese, Tamil, Semai (the original Malay stays in small type for the pharmacist to check)
 - **Layouts:** Standard, Low vision (two large-print labels per medicine), Hearing impaired (pictures + short wording)
 
 Patient details never leave the computer. Nothing is saved after printing.
@@ -10,10 +10,11 @@ Patient details never leave the computer. Nothing is saved after printing.
 ## For pharmacists
 
 1. **Install:** download `labelmod-portable.zip` from the latest release, unzip it anywhere (Desktop or a USB stick) and run `LabelModifier.exe`. No installer or admin rights needed.
-2. **Use:** save the label PDF from PhIS, then drag it onto the window (or click *Open PhIS PDF*). Choose the language and layout, check the preview, and click *Print*. Pick your label printer the first time; the app remembers it. Set *Label* to 8 x 6 cm for FiSiCien printers.
+2. **Use:** save the label PDF from PhIS, then drag it onto the window (one PDF at a time, so patients never get mixed up) or click the drop area. Choose the language and layout, check the preview, and click *Print*. Pick your label printer the first time; the app remembers it. Choose 8 x 6 cm for FiSiCien printers.
 3. **New wording:** if the label has wording the app hasn't seen, it asks for a translation before printing. Only fill this in if you speak that language. Your entry is used straight away and is shown as *not yet verified* until a verifier checks it.
-4. **Share your additions:** *About / Updates* > *Export my additions*, then send the file to the phrase list keeper.
-5. **Updates:** *About / Updates* > *Check for updates* downloads the latest phrase list and pictograms. It sends nothing about you or your patients.
+4. **Contribute (pen icon):** add words or SVG pictograms, then *Export my contributions* and send the zip to the phrase list keeper.
+5. **Updates (i icon):** *Check for updates* downloads the latest phrase list and pictograms. It sends nothing about you or your patients.
+6. **Help (? icon):** how it works and FAQ.
 
 Fully blind patients: keep using the LUMOKU QR label for now.
 

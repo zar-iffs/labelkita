@@ -150,3 +150,91 @@ def test_unexpected_error_in_rebuild_shows_message(win, monkeypatch):        # r
     monkeypatch.setattr("labelmod.gui.main_window.build_labels", boom)
     win.open_pdf(FIX / "sample-3-meds.pdf")
     assert "went wrong" in win.message.text() and not win.print_button.isEnabled()
+
+
+def test_malay_is_not_offered_as_a_language(win):
+    from labelmod.gui.main_window import LANGS
+    assert Language.MALAY not in [l for l, *_ in LANGS]
+    assert win.lang_box.currentData() is Language.CHINESE
+
+
+def _drop(win, paths):
+    from PySide6.QtCore import QMimeData, QPointF, QUrl, Qt
+    from PySide6.QtGui import QDropEvent
+    md = QMimeData()
+    md.setUrls([QUrl.fromLocalFile(str(p)) for p in paths])
+    ev = QDropEvent(QPointF(10, 10), Qt.DropAction.CopyAction, md, Qt.MouseButton.LeftButton,
+                    Qt.KeyboardModifier.NoModifier)
+    win.dropEvent(ev)
+
+
+def test_drop_one_pdf_opens_it(win):
+    _drop(win, [FIX / "sample-3-meds.pdf"])
+    assert win.preview_count() == 3
+
+
+def test_drop_two_files_is_refused(win, tmp_path):
+    other = tmp_path / "b.pdf"; shutil.copy(FIX / "sample-3-meds.pdf", other)
+    _drop(win, [FIX / "sample-3-meds.pdf", other])
+    assert win.preview_count() == 0 and win._labels == []
+    assert "one" in win.message.text().lower()
+
+
+def test_drop_two_files_keeps_current_document(win, tmp_path):
+    _drop(win, [FIX / "sample-3-meds.pdf"])
+    other = tmp_path / "b.pdf"; shutil.copy(FIX / "sample-3-meds.pdf", other)
+    _drop(win, [FIX / "sample-3-meds.pdf", other])
+    assert win.preview_count() == 3  # nothing replaced
+
+
+def test_drop_non_pdf_is_refused(win, tmp_path):
+    f = tmp_path / "x.txt"; f.write_text("x")
+    _drop(win, [f])
+    assert win._labels == [] and "pdf" in win.message.text().lower()
+
+
+def test_header_has_icon_buttons(win):
+    for b in (win.help_button, win.contribute_button, win.about_button):
+        assert b.text() == "" and not b.icon().isNull() and b.toolTip()
+
+
+def test_help_dialog_has_how_it_works_and_faq(win, qtbot):
+    from labelmod.gui.help_dialog import HelpDialog
+    d = HelpDialog(win); qtbot.addWidget(d)
+    text = d.all_text()
+    assert "How this works" in text and "FAQ" in text and "PhIS" in text and "verified" in text
+
+
+def test_contribute_add_word(win, qtbot):
+    from labelmod.gui.contribute_dialog import ContributeDialog
+    d = ContributeDialog(win.table, win); qtbot.addWidget(d)
+    d.kind_box.setCurrentIndex([k for k, _ in d.KINDS].index("phrase"))
+    d.key_edit.setText("sebelum tidur")
+    d.zh_edit.setText("睡前服用")
+    d.picto_edit.setText("night")
+    assert not d.save_word_button.isEnabled()
+    d.name_edit.setText("Pharmacist A")
+    assert d.save_word_button.isEnabled()
+    d.save_word()
+    e = win.table.resolve("phrase", "sebelum tidur", Language.CHINESE)
+    assert e.zh == "睡前服用" and e.pictograms == ["night"] and e.source == "local" and not e.verified
+
+
+def test_contribute_add_pictogram_and_export(win, qtbot, tmp_path, monkeypatch):
+    import zipfile
+    monkeypatch.setenv("LABELMOD_HOME", str(tmp_path / "home"))
+    from labelmod.gui.contribute_dialog import ContributeDialog
+    from labelmod.render import pictogram_path
+    svg = tmp_path / "With Water!.svg"
+    svg.write_text("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><circle cx='5' cy='5' r='4'/></svg>")
+    d = ContributeDialog(win.table, win); qtbot.addWidget(d)
+    name = d.add_pictogram(svg)
+    assert name == "with_water" and pictogram_path("with_water") is not None
+    bad = tmp_path / "bad.svg"; bad.write_text("not svg")
+    assert d.add_pictogram(bad) is None and "not a valid" in d.status.text()
+    d.name_edit.setText("A"); d.key_edit.setText("dengan air"); d.zh_edit.setText("用水送服"); d.save_word()
+    out = tmp_path / "contrib.zip"
+    d.export(out)
+    with zipfile.ZipFile(out) as z:
+        assert set(z.namelist()) == {"local_phrases.csv", "pictograms/with_water.svg"}
+        assert "dengan air" in z.read("local_phrases.csv").decode("utf-8")

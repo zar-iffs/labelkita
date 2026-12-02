@@ -90,7 +90,7 @@ def test_no_boxes_overlap_and_all_inside_label(qapp, labels, table, layout, lang
 def test_every_line_is_placed(qapp, labels, table):
     c = content(labels, table, Language.CHINESE, Layout.STANDARD)[0]
     placed = layout_label(c, LabelSize.STANDARD_90x60)
-    assert [(t.role, t.text) for t in placed.texts] == [l for l in c.lines if l[1]]
+    assert [(t.role, t.text.replace("\n", "").replace("\u00a0", " ")) for t in placed.texts] == [l for l in c.lines if l[1]]
 
 
 def test_long_text_shrinks_but_not_below_minimum(qapp, labels, table):
@@ -174,3 +174,16 @@ def test_drawn_text_needs_no_more_room_than_measured(qapp, labels, table, dpi, l
         for c in content(labels, table, lang, layout, i):
             for t in layout_label(c, LabelSize.STANDARD_90x60).texts:
                 assert needed_height_mm(t, dpi) <= t.rect.height() + 0.01, (t.role, t.text, dpi)
+
+
+def test_long_dose_line_breaks_at_the_comma_not_inside_a_number(qapp, labels, table):
+    c = content(labels, table, Language.CHINESE, Layout.LOW_VISION)[1]
+    dose = [t for t in layout_label(c, LabelSize.STANDARD_90x60).texts if t.role == "dose"][0]
+    assert dose.text in ("每次1粒，每天2次", "每次1粒，\n每天2次")
+    assert dose.text.replace("\n", "") == "每次1粒，每天2次"
+
+
+def test_numbers_stay_with_their_word_in_tamil(qapp, labels, table):
+    c = content(labels, table, Language.TAMIL, Layout.HEARING)[0]
+    dose = [t for t in layout_label(c, LabelSize.STANDARD_90x60).texts if t.role == "dose"][0]
+    assert "1 மாத்திரை" in dose.text and "2 முறை" in dose.text

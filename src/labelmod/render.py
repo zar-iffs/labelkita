@@ -18,7 +18,7 @@ PICTOGRAM_DIR = Path(__file__).parent / "data" / "pictograms"
 def pictogram_path(name: str) -> Path | None:
     """Pictograms from a downloaded update win over the ones shipped with the app."""
     from .paths import user_dir
-    for d in (user_dir() / "data" / "pictograms", PICTOGRAM_DIR):
+    for d in (user_dir() / "data" / "pictograms", user_dir() / "contrib" / "pictograms", PICTOGRAM_DIR):
         f = d / f"{name}.svg"
         if f.exists():
             return f

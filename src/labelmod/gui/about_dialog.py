@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from urllib.request import urlopen
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QDialog, QFileDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
@@ -19,10 +19,13 @@ class AboutDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("About")
         self._table, self._on_updated, self._fetch = table, on_data_updated, fetch
-        v = QVBoxLayout(self)
-        v.addWidget(QLabel(f"<b>Pharmacy Label Modifier</b> version {__version__}<br>"
-                           "Works offline. Patient details never leave this computer.<br>"
-                           "'Check for updates' only downloads the phrase list, pictograms and app."))
+        self.resize(460, 300)
+        v = QVBoxLayout(self); v.setContentsMargins(24, 20, 24, 20); v.setSpacing(10)
+        h = QLabel("Pharmacy Label Modifier"); h.setObjectName("DialogHeading"); v.addWidget(h)
+        ver = QLabel(f"Version {__version__}"); ver.setObjectName("Muted"); v.addWidget(ver)
+        body = QLabel("Works offline. Patient details never leave this computer. 'Check for updates' only "
+                      "downloads the phrase list, pictograms and new app versions.")
+        body.setWordWrap(True); v.addWidget(body)
         n = len(table.local_entries())
         v.addWidget(QLabel(f"Phrases added on this computer: {n}"))
         row = QHBoxLayout()
@@ -30,9 +33,11 @@ class AboutDialog(QDialog):
         self.update_button.clicked.connect(self.check_updates)
         self.export_button = QPushButton("Export my additions…")
         self.export_button.clicked.connect(lambda: self.export_additions())
-        row.addWidget(self.update_button); row.addWidget(self.export_button)
+        self.update_button.setObjectName("PrimarySmall")
+        self.export_button.hide()  # exporting lives in Contribute now
+        row.addWidget(self.update_button); row.addStretch()
         v.addLayout(row)
-        self.status = QLabel("")
+        self.status = QLabel(""); self.status.setObjectName("Muted")
         self.status.setWordWrap(True)
         v.addWidget(self.status)
         self._app_url = None
@@ -40,6 +45,9 @@ class AboutDialog(QDialog):
         self.app_button.hide()
         self.app_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(self._app_url)))
         v.addWidget(self.app_button)
+        v.addStretch()
+        close = QPushButton("Close"); close.clicked.connect(self.accept)
+        v.addWidget(close, 0, Qt.AlignmentFlag.AlignRight)
 
     def check_updates(self) -> None:
         try:

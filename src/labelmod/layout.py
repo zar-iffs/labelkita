@@ -6,6 +6,7 @@ refused (DoesNotFit) rather than clipped.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -68,7 +69,7 @@ STYLES: dict[Layout, dict[str, Style]] = {
     Layout.HEARING: {**_SMALL, "drug": Style(9, 7, bold=True), "dose": Style(15, 10, bold=True),
                      "instruction": Style(12, 8.5, bold=True), "indication": Style(8, 6)},
     Layout.LOW_VISION: {**_SMALL, "patient": Style(7, 5.5), "drug": Style(16, 12, bold=True),
-                        "dose": Style(20, 12, bold=True), "instruction": Style(17, 12, bold=True),
+                        "dose": Style(24, 12, bold=True), "instruction": Style(20, 12, bold=True),
                         "indication": Style(14, 12, bold=True), "warning": Style(7, 5, bold=True, center=True)},
 }
 # Low vision label 2 is about how to take the medicine; the drug name is already big on label 1.
@@ -150,11 +151,29 @@ def text_flags(center: bool) -> int:
 def _height_mm(text: str, pt: float, bold: bool, width_mm: float) -> float:
     fm = QFontMetricsF(make_font(pt, bold), _device())
     px = MEASURE_DPI / 25.4
-    # measure 2% narrower than the space we draw in, as a safety margin for shaping differences
-    r = fm.boundingRect(QRectF(0, 0, width_mm * px * 0.98, 1e6), text_flags(False), text)
-    if r.width() > width_mm * px * 0.98 + 0.5:  # a single unbreakable word wider than the space
+    r = fm.boundingRect(QRectF(0, 0, width_mm * px, 1e6), text_flags(False), text)
+    if r.width() > width_mm * px + 0.5:  # a single unbreakable word wider than the space
         return float("inf")
     return r.height() / px
+
+
+_BREAKABLE_ROLES = {"dose", "instruction"}
+
+
+def _width_mm(text: str, pt: float, bold: bool) -> float:
+    fm = QFontMetricsF(make_font(pt, bold), _device())
+    return fm.horizontalAdvance(text) / (MEASURE_DPI / 25.4)
+
+
+def _with_breaks(role: str, text: str, pt: float, bold: bool, width_mm: float) -> str:
+    """If an instruction doesn't fit on one line, break it after its commas so that numbers stay
+    with their words (e.g. never "2" on one line and "次" on the next)."""
+    if role not in _BREAKABLE_ROLES:
+        return text
+    text = re.sub(r"(\d) (?=\S)", "\\1\u00a0", text)  # keep "1 tablet" together
+    if "\n" in text or _width_mm(text, pt, bold) <= width_mm:
+        return text
+    return text.replace("，", "，\n").replace(", ", ",\n")
 
 
 def layout_label(c: LabelContent, size: LabelSize) -> PlacedLabel:
@@ -178,10 +197,14 @@ def layout_label(c: LabelContent, size: LabelSize) -> PlacedLabel:
             col, row = divmod(i, per_col)
             pics.append(PlacedPictogram(name, QRectF(x0 + col * (s + PICTO_GAP), MARGIN + row * (s + PICTO_GAP), s, s)))
 
+    text_w *= 0.98  # small safety margin; text is drawn in exactly the width it was measured in
     pts = [styles[r].pt for r, _ in lines]
 
+    def shown():
+        return [_with_breaks(r, t, pt, styles[r].bold, text_w) for (r, t), pt in zip(lines, pts)]
+
     def heights():
-        return [_height_mm(t, pt, styles[r].bold, text_w) for (r, t), pt in zip(lines, pts)]
+        return [_height_mm(t, pt, styles[r].bold, text_w) for (r, _), t, pt in zip(lines, shown(), pts)]
 
     hs = heights()
     while sum(hs) + GAP * (len(lines) - 1) > avail_h:
@@ -198,7 +221,7 @@ def layout_label(c: LabelContent, size: LabelSize) -> PlacedLabel:
     placed: list[PlacedText] = []
     y = MARGIN
     spare = avail_h - (sum(hs) + GAP * (len(lines) - 1))
-    for i, ((r, t), pt, h) in enumerate(zip(lines, pts, hs)):
+    for i, ((r, _), t, pt, h) in enumerate(zip(lines, shown(), pts, hs)):
         if r == "warning" and i == len(lines) - 1:
             y += spare  # warning sits at the bottom edge
         st = styles[r]
