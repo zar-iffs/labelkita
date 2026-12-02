@@ -1,0 +1,12 @@
+kind,key,zh,ta,sem,plain_ms,pictograms,added_by,verified_by
+template,dose_line,每次{dose}{unit}，每天{tpd}次,TA {dose} {unit} x{tpd},SEM {dose} {unit} x{tpd},"{dose} {unit}, {tpd} kali sehari",,test,tester
+template,dose_line_no_freq,每次{dose}{unit},TA {dose} {unit},SEM {dose} {unit},{dose} {unit},,test,tester
+template,indication,治疗：{x},TA for {x},SEM for {x},Untuk {x},,test,tester
+unit,biji,粒,TA-tablet,SEM-tablet,biji,tablet,test,tester
+phrase,selepas makan,饭后,TA-after food,SEM-after food,lepas makan,after_food,test,tester
+phrase,sebelum makan,饭前,TA-before food,SEM-before food,sebelum makan,before_food,test,tester
+phrase,pada waktu malam,晚上,TA-night,,waktu malam,night,test,tester
+indication,kencing manis,糖尿病,TA-diabetes,SEM-diabetes,kencing manis,,test,tester
+indication,kolesterol,胆固醇,TA-cholesterol,SEM-cholesterol,kolesterol,,test,tester
+indication,gastrik,胃病,TA-gastric,,gastrik,,test,tester
+warning,JAUHKAN DARIPADA KANAK-KANAK,请放在儿童接触不到的地方,TA-keep away,SEM-keep away,Jauhkan daripada kanak-kanak,keep_from_children,test,tester
