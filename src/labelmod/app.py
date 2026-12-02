@@ -28,6 +28,8 @@ def main() -> int:
     from PySide6.QtWidgets import QApplication
     app = QApplication(sys.argv)
     app.setApplicationName("Pharmacy Label Modifier")
+    from labelmod.gui import theme
+    theme.apply(app)
     w = build_window()
     w.show()
     if len(sys.argv) > 1 and sys.argv[1].lower().endswith(".pdf"):
