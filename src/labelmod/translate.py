@@ -45,7 +45,8 @@ class _Collector:
         return out
 
 
-def _instruction(label: PhisLabel, c: _Collector) -> str:
+def _instruction(label: PhisLabel, c: _Collector) -> tuple[str, str]:
+    """Returns (dose line, other instructions). The dose line carries the numbers."""
     s = parse_instruction(label.instruction_lines)
     parts = []
     if s.dose:
@@ -56,8 +57,12 @@ def _instruction(label: PhisLabel, c: _Collector) -> str:
         else:
             tpl = c.get("template", "dose_line_no_freq", _MALAY_TEMPLATES["dose_line_no_freq"])
             parts.append(tpl.format(dose=s.dose, unit=unit) if tpl else "")
-    parts += [c.get("phrase", p) for p in s.phrases]
-    return _SEP.get(c.lang, ", ").join(p for p in parts if p)
+    sep = _SEP.get(c.lang, ", ")
+    phrases = sep.join(p for p in (c.get("phrase", p) for p in s.phrases) if p)
+    dose = sep.join(p for p in parts if p)
+    if not dose:  # no recognised dose: the whole wording goes in the prominent line
+        return phrases, ""
+    return dose, phrases
 
 
 def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
@@ -68,11 +73,11 @@ def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
     original = " ".join(" ".join(l.split()) for l in label.instruction_lines)
 
     if malay and not plain:
-        instruction = original
+        dose, instruction = original, ""
         # still pick up pictograms where the table knows the wording
         _instruction(label, c)
     else:
-        instruction = _instruction(label, c)
+        dose, instruction = _instruction(label, c)
     if malay:
         indication = f"Untuk {label.indication}"
         if plain:
@@ -91,7 +96,8 @@ def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
     ic_rn = ("ic_rn", f"No. KP: {label.ic_number}   RN: {label.rn}")
     facility = [("facility", label.facility_name), ("address", label.facility_address)]
     drug = ("drug", label.drug)
-    instr = [("instruction", instruction)] + ([] if malay else [("instruction_ms", original)])
+    instr = ([("dose", dose)] + ([("instruction", instruction)] if instruction else [])
+             + ([] if malay else [("instruction_ms", original)]))
     qty = ("quantity_date", f"Kuantiti: {label.quantity}   Tarikh: {label.date}")
     prep = ("prepared_by", f"Disediakan oleh: {label.prepared_by}")
     warn = ("warning", warning)

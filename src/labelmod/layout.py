@@ -61,16 +61,19 @@ _SMALL = {
     "instruction_ms": Style(5.5, 4.5),
     "warning": Style(5.5, 4.5, bold=True, center=True),
 }
+# "dose" is the line with the numbers (e.g. 1 tablet, 2 times a day): always the biggest text.
 STYLES: dict[Layout, dict[str, Style]] = {
-    Layout.STANDARD: {**_SMALL, "drug": Style(8.5, 6, bold=True), "instruction": Style(9, 6.5, bold=True),
-                      "indication": Style(7, 5.5)},
-    Layout.HEARING: {**_SMALL, "drug": Style(9, 7, bold=True), "instruction": Style(11, 8, bold=True),
-                     "indication": Style(8, 6)},
+    Layout.STANDARD: {**_SMALL, "drug": Style(8.5, 6, bold=True), "dose": Style(12, 8, bold=True),
+                      "instruction": Style(10, 7, bold=True), "indication": Style(7, 5.5)},
+    Layout.HEARING: {**_SMALL, "drug": Style(9, 7, bold=True), "dose": Style(15, 10, bold=True),
+                     "instruction": Style(12, 8.5, bold=True), "indication": Style(8, 6)},
     Layout.LOW_VISION: {**_SMALL, "patient": Style(7, 5.5), "drug": Style(16, 12, bold=True),
-                        "instruction": Style(16, 12, bold=True), "indication": Style(14, 12, bold=True),
-                        "warning": Style(7, 5, bold=True, center=True)},
+                        "dose": Style(20, 12, bold=True), "instruction": Style(17, 12, bold=True),
+                        "indication": Style(14, 12, bold=True), "warning": Style(7, 5, bold=True, center=True)},
 }
-PICTO_MM = {Layout.STANDARD: 8.0, Layout.HEARING: 12.0, Layout.LOW_VISION: 12.0}
+# Low vision label 2 is about how to take the medicine; the drug name is already big on label 1.
+LOW_VISION_SECOND = {**STYLES[Layout.LOW_VISION], "drug": Style(9, 7, bold=True)}
+PICTO_MM = {Layout.STANDARD: 11.0, Layout.HEARING: 15.0, Layout.LOW_VISION: 15.0}
 PICTO_MIN_MM = 6.0
 
 
@@ -156,7 +159,8 @@ def _height_mm(text: str, pt: float, bold: bool, width_mm: float) -> float:
 
 def layout_label(c: LabelContent, size: LabelSize) -> PlacedLabel:
     ensure_fonts()
-    styles = STYLES[c.layout]
+    roles = {r for r, _ in c.lines}
+    styles = LOW_VISION_SECOND if c.layout is Layout.LOW_VISION and "dose" in roles else STYLES[c.layout]
     lines = [(r, t) for r, t in c.lines if t]
     avail_h = size.height - 2 * MARGIN
 

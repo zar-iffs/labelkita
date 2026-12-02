@@ -6,7 +6,7 @@ from labelmod.phrases import PhraseTable
 from labelmod.translate import build_labels
 from conftest import FIX
 
-ALL_ROLES = {"facility", "address", "patient", "ic_rn", "drug", "instruction", "indication",
+ALL_ROLES = {"facility", "address", "patient", "ic_rn", "drug", "dose", "indication",
              "quantity_date", "prepared_by", "warning"}
 
 
@@ -26,6 +26,7 @@ def text(c):
 
 def test_chinese_standard_label_carries_exact_numbers(labels, t):
     [c] = build_labels([labels[0]], Language.CHINESE, Layout.STANDARD, t)
+    assert ("dose", "每次1粒，每天2次") in c.lines and ("instruction", "饭后") in c.lines
     assert "每次1粒，每天2次" in text(c) and "饭后" in text(c)
     assert "60 biji" in text(c) and "02/12/2026" in text(c)
     assert ("instruction_ms", "Ambil 1 biji 2 kali sehari selepas makan") in c.lines
@@ -49,8 +50,8 @@ def test_every_phis_field_present(labels, t, layout, lang):
 def test_low_vision_gives_two_labels_split_as_spec(labels, t):
     a, b = build_labels([labels[0]], Language.CHINESE, Layout.LOW_VISION, t)
     ra, rb = {r for r, _ in a.lines}, {r for r, _ in b.lines}
-    assert {"drug", "indication"} <= ra and "instruction" not in ra
-    assert "instruction" in rb and "drug" in rb  # label 2 still says which medicine it is
+    assert {"drug", "indication"} <= ra and "instruction" not in ra and "dose" not in ra
+    assert "dose" in rb and "instruction" in rb and "drug" in rb  # label 2 still says which medicine it is
     assert "patient" in ra and "patient" in rb
 
 
@@ -96,19 +97,19 @@ def test_unverified_flag_set_when_any_entry_unverified(labels, tmp_path):
 def test_malay_standard_keeps_original_and_never_blocks(labels, tmp_path):
     empty = tmp_path / "e.csv"; empty.write_text("kind,key,zh,ta,sem,plain_ms,pictograms,added_by,verified_by\n")
     [c] = build_labels([labels[0]], Language.MALAY, Layout.STANDARD, PhraseTable.load(empty, None))
-    assert ("instruction", "Ambil 1 biji 2 kali sehari selepas makan") in c.lines
+    assert ("dose", "Ambil 1 biji 2 kali sehari selepas makan") in c.lines
     assert ("indication", "Untuk kencing manis") in c.lines
     assert "instruction_ms" not in {r for r, _ in c.lines}
 
 
 def test_malay_hearing_uses_plain_wording(labels, t):
     [c] = build_labels([labels[0]], Language.MALAY, Layout.HEARING, t)
-    assert ("instruction", "1 biji, 2 kali sehari, lepas makan") in c.lines
+    assert ("dose", "1 biji, 2 kali sehari") in c.lines and ("instruction", "lepas makan") in c.lines
 
 
 def test_tamil_hearing_shows_pictograms_and_short_text(labels, t):
     [c] = build_labels([labels[0]], Language.TAMIL, Layout.HEARING, t)
-    assert ("instruction", "TA 1 TA-tablet x2, TA-after food") in c.lines
+    assert ("dose", "TA 1 TA-tablet x2") in c.lines and ("instruction", "TA-after food") in c.lines
     assert c.pictograms == ["after_food"]
 
 
@@ -120,7 +121,7 @@ def test_warning_keeps_malay_alongside_translation(labels, t):
 def test_malay_hearing_with_empty_table_falls_back_to_original_wording(labels, tmp_path):
     empty = tmp_path / "e.csv"; empty.write_text("kind,key,zh,ta,sem,plain_ms,pictograms,added_by,verified_by\n")
     [c] = build_labels([labels[0]], Language.MALAY, Layout.HEARING, PhraseTable.load(empty, None))
-    assert ("instruction", "1 biji, 2 kali sehari, selepas makan") in c.lines
+    assert ("dose", "1 biji, 2 kali sehari") in c.lines and ("instruction", "selepas makan") in c.lines
 
 
 def _table_with(tmp_path, old, new):

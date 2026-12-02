@@ -95,16 +95,38 @@ def test_every_line_is_placed(qapp, labels, table):
 
 def test_long_text_shrinks_but_not_below_minimum(qapp, labels, table):
     c = content(labels, table, Language.TAMIL, Layout.LOW_VISION)[1]
-    long = replace(c, lines=[(r, t + " " + t if r == "instruction" else t) for r, t in c.lines])
+    long = replace(c, lines=[(r, t + " " + t if r == "dose" else t) for r, t in c.lines])
     placed = layout_label(long, LabelSize.STANDARD_90x60)
-    sizes = [t.point_size for t in placed.texts if t.role == "instruction"]
+    sizes = [t.point_size for t in placed.texts if t.role == "dose"]
     assert sizes and all(ps >= 12 for ps in sizes)
 
 
 def test_low_vision_instruction_is_large(qapp, labels, table):
     c = content(labels, table, Language.CHINESE, Layout.LOW_VISION)[1]
     placed = layout_label(c, LabelSize.STANDARD_90x60)
-    assert [t.point_size for t in placed.texts if t.role == "instruction"][0] >= 12
+    size = {t.role: t.point_size for t in placed.texts}
+    assert size["dose"] >= 16 and size["instruction"] >= 14
+
+
+def test_low_vision_second_label_puts_instructions_first(qapp, labels, table):
+    c = content(labels, table, Language.CHINESE, Layout.LOW_VISION)[1]
+    size = {t.role: t.point_size for t in layout_label(c, LabelSize.STANDARD_90x60).texts}
+    assert size["drug"] < size["instruction"] < size["dose"] or size["drug"] < size["dose"]
+    assert size["drug"] <= 10
+
+
+@pytest.mark.parametrize("layout, min_mm", [(Layout.STANDARD, 10.9), (Layout.HEARING, 14.9), (Layout.LOW_VISION, 14.9)])
+def test_pictograms_are_big(qapp, labels, table, layout, min_mm):
+    out = content(labels, table, Language.CHINESE, layout)
+    placed = layout_label(out[-1], LabelSize.STANDARD_90x60)
+    assert placed.pictograms and all(p.rect.width() >= min_mm for p in placed.pictograms)
+
+
+def test_dose_numbers_are_bigger_than_other_text(qapp, labels, table):
+    for layout in Layout:
+        c = content(labels, table, Language.TAMIL, layout)[-1]
+        size = {t.role: t.point_size for t in layout_label(c, LabelSize.STANDARD_90x60).texts}
+        assert size["dose"] >= max(v for r, v in size.items() if r != "dose")
 
 
 def test_text_that_cannot_fit_raises(qapp, labels, table):
@@ -121,7 +143,7 @@ def test_pictograms_placed_and_all_svgs_exist(qapp, labels, table):
     c = content(labels, table, Language.CHINESE, Layout.HEARING)[0]
     placed = layout_label(c, LabelSize.STANDARD_90x60)
     assert [p.name for p in placed.pictograms] == c.pictograms
-    assert all(p.rect.width() >= 11.9 for p in placed.pictograms)
+    assert all(p.rect.width() >= 14.9 for p in placed.pictograms)
 
 
 def test_unknown_pictogram_is_skipped_not_crash(qapp, labels, table):
