@@ -19,7 +19,7 @@ labelmod = "labelmod.app:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-labelmod = ["data/*.csv", "data/pictograms/*.svg", "fonts/*"]
+labelmod = ["data/*.csv", "data/*.svg", "data/ui/*.svg", "data/pictograms/*.svg", "fonts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

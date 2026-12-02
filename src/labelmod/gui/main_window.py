@@ -10,7 +10,7 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
-from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QFileDialog, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
                                QGridLayout, QMainWindow, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 from ..layout import DoesNotFit, LabelSize, layout_label
@@ -21,6 +21,7 @@ from ..render import print_labels as _print_labels, render_preview
 from ..translate import build_labels
 from . import theme
 from .icons import icon
+from .logo import logo_icon, logo_pixmap
 from .unknown_phrases_dialog import UnknownPhrasesDialog
 
 LANGS = [(Language.CHINESE, "中文", "Chinese"), (Language.TAMIL, "தமிழ்", "Tamil"),
@@ -143,9 +144,12 @@ def _glass() -> QFrame:
 
 
 def _icon_button(name: str, tip: str) -> QPushButton:
-    b = QPushButton(); b.setObjectName("IconButton"); b.setIcon(icon(name, "#1C223E", 22))
+    b = QPushButton(); b.setObjectName("IconButton"); b.setIcon(icon(name, "#FFFFFF", 22))
     b.setIconSize(QSize(22, 22)); b.setFixedSize(46, 46); b.setToolTip(tip)
     b.setCursor(Qt.CursorShape.PointingHandCursor)
+    shadow = QGraphicsDropShadowEffect(b)
+    shadow.setBlurRadius(18); shadow.setOffset(0, 4); shadow.setColor(QColor(64, 62, 180, 90))
+    b.setGraphicsEffect(shadow)
     return b
 
 
@@ -158,8 +162,10 @@ class MainWindow(QMainWindow):
         self.label_size = LabelSize[self._settings.get("label_size", LabelSize.STANDARD_90x60.name)]
         self._labels = []
         self._placed = []
+        self.tick_boxes: list[QCheckBox] = []
         self.unknown_dialog: UnknownPhrasesDialog | None = None
         self.setWindowTitle("Pharmacy Label Modifier")
+        self.setWindowIcon(logo_icon())
         self.setAcceptDrops(True)
         self.setStyleSheet(theme.STYLESHEET)
 
@@ -172,8 +178,7 @@ class MainWindow(QMainWindow):
         # header
         header = _glass()
         h = QHBoxLayout(header); h.setContentsMargins(18, 12, 14, 12); h.setSpacing(12)
-        logo = QLabel("℞"); logo.setObjectName("Logo"); logo.setFixedSize(46, 46)
-        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        logo = QLabel(); logo.setPixmap(logo_pixmap(50)); logo.setFixedSize(50, 50)
         h.addWidget(logo)
         titles = QVBoxLayout(); titles.setSpacing(0)
         t = QLabel("Pharmacy Label Modifier"); t.setObjectName("AppTitle")
@@ -242,7 +247,14 @@ class MainWindow(QMainWindow):
         top = QHBoxLayout()
         top.addWidget(_step("4", "Check and print"))
         self.preview_meta = QLabel(""); self.preview_meta.setObjectName("PreviewMeta")
-        top.addStretch(); top.addWidget(self.preview_meta)
+        self.select_all_button = QPushButton("Select all"); self.select_all_button.setObjectName("Link")
+        self.select_none_button = QPushButton("Select none"); self.select_none_button.setObjectName("Link")
+        self.select_all_button.clicked.connect(lambda: self.select_all(True))
+        self.select_none_button.clicked.connect(lambda: self.select_all(False))
+        for b_ in (self.select_all_button, self.select_none_button):
+            b_.setCursor(Qt.CursorShape.PointingHandCursor); b_.hide()
+        top.addStretch(); top.addWidget(self.preview_meta); top.addSpacing(10)
+        top.addWidget(self.select_all_button); top.addWidget(self.select_none_button)
         av.addLayout(top)
         self.unverified_banner = QLabel(
             "Contains a translation that is not yet verified. Check it with the patient if you can.")
@@ -369,6 +381,7 @@ class MainWindow(QMainWindow):
             self._placed = []
             self._status(f"{e}. Try the 9 × 6 cm label or the standard layout.", "error")
             return
+        self.tick_boxes = []
         self._cards = [self._card(p, i) for i, p in enumerate(self._placed)]
         self._reflow()
         self._empty.hide()
@@ -377,9 +390,25 @@ class MainWindow(QMainWindow):
         n_med, n_lab = len(self._labels), len(self._placed)
         self.preview_meta.setText(f"{n_med} medicine{'s' if n_med != 1 else ''} · {n_lab} label"
                                   f"{'s' if n_lab != 1 else ''} · {self.size_box._group.checkedButton().text()}")
-        self._status("Ready to print. Check the preview first.", "ok")
-        self.print_button.setText(f"  Print {n_lab} label{'s' if n_lab != 1 else ''}")
-        self.print_button.setEnabled(True)
+        self._status("Ready to print. Check the preview, and untick any label you don't need.", "ok")
+        self.select_all_button.show(); self.select_none_button.show()
+        self._update_print_button()
+
+    def selected_labels(self) -> list:
+        return [p for p, b in zip(self._placed, self.tick_boxes) if b.isChecked()]
+
+    def select_all(self, on: bool) -> None:
+        for b in self.tick_boxes:
+            b.setChecked(on)
+
+    def _update_print_button(self) -> None:
+        n = len(self.selected_labels())
+        total = len(self._placed)
+        if n == total:
+            self.print_button.setText(f"  Print {n} label{'s' if n != 1 else ''}")
+        else:
+            self.print_button.setText(f"  Print {n} of {total} labels")
+        self.print_button.setEnabled(n > 0)
 
     def _reflow(self) -> None:
         cards = getattr(self, "_cards", [])
@@ -406,9 +435,13 @@ class MainWindow(QMainWindow):
         v = QVBoxLayout(card); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(6)
         lay = self.layout_box.currentData()
         n = (i // 2 + 1, i % 2 + 1) if lay is Layout.LOW_VISION else (i + 1, None)
-        cap = QLabel(f"Medicine {n[0]}" + (f" · label {n[1]} of 2" if n[1] else ""))
-        cap.setObjectName("Caption")
-        v.addWidget(cap)
+        tick = QCheckBox(f"Medicine {n[0]}" + (f" · label {n[1]} of 2" if n[1] else ""))
+        tick.setObjectName("Tick")
+        tick.setChecked(True)
+        tick.setCursor(Qt.CursorShape.PointingHandCursor)
+        tick.toggled.connect(lambda _=False: self._update_print_button())
+        self.tick_boxes.append(tick)
+        v.addWidget(tick)
         lbl = QLabel()
         pm = QPixmap.fromImage(render_preview(placed, PREVIEW_DPI))
         lbl.setPixmap(pm)
@@ -417,6 +450,8 @@ class MainWindow(QMainWindow):
         shadow = QGraphicsDropShadowEffect(lbl)
         shadow.setBlurRadius(28); shadow.setOffset(0, 6); shadow.setColor(QColor(40, 44, 110, 45))
         lbl.setGraphicsEffect(shadow)
+        lbl.mousePressEvent = lambda e, t=tick: t.toggle()  # click the label to tick/untick it
+        lbl.setCursor(Qt.CursorShape.PointingHandCursor)
         v.addWidget(lbl)
         return card
 
@@ -461,6 +496,9 @@ class MainWindow(QMainWindow):
                 w.setParent(None)
                 w.deleteLater()
         self.preview_meta.setText("")
+        self.tick_boxes = []
+        if hasattr(self, "select_all_button"):
+            self.select_all_button.hide(); self.select_none_button.hide()
         self.print_button.setText("  Print labels")
         self._scroll.hide()
         self._empty.show()
@@ -502,13 +540,14 @@ class MainWindow(QMainWindow):
         return printer
 
     def print_labels(self) -> None:
-        if not self._placed:
+        chosen = self.selected_labels()
+        if not chosen:
             return
         printer = self.choose_printer()
         if printer is None:
             return
-        _print_labels(self._placed, printer)
-        self._status(f"Sent {len(self._placed)} label(s) to the printer.", "ok")
+        _print_labels(chosen, printer)
+        self._status(f"Sent {len(chosen)} label(s) to the printer.", "ok")
 
     def closeEvent(self, e):
         self.close_document()

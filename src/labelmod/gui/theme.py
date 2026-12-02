@@ -29,8 +29,16 @@ QLabel#Logo {{ background: {ACCENT}; border-radius: 12px; color: white; font-siz
 QLabel#AppTitle {{ font-size: 21px; font-weight: 800; }}
 QLabel#AppSubtitle {{ color: {MUTED}; font-size: 12px; }}
 QLabel#Badge {{ color: {MUTED}; font-size: 12px; }}
-QPushButton#IconButton {{ background: {SOFT}; border: 1px solid {CARD_BORDER}; border-radius: 12px; }}
-QPushButton#IconButton:hover {{ background: {HOVER}; border-color: #A0A8DC; }}
+QPushButton#IconButton {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #8C7CFF, stop:1 {ACCENT});
+                         border: 1px solid rgba(255, 255, 255, 0.55); border-radius: 14px; }}
+QPushButton#IconButton:hover {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #9D90FF, stop:1 {ACCENT_HOVER}); }}
+QPushButton#IconButton:pressed {{ background: {ACCENT_DARK}; }}
+QCheckBox#Tick {{ color: {MUTED}; font-size: 12px; font-weight: 700; spacing: 8px; }}
+QCheckBox#Tick:checked {{ color: {TEXT}; }}
+QCheckBox#Tick::indicator {{ width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid #A9B0E0;
+                            background: rgba(255, 255, 255, 0.9); }}
+QCheckBox#Tick::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT};
+                                    image: url(CHECK_ICON); }}
 
 QLabel#StepNum {{ background: {ACCENT}; color: white; border-radius: 13px; font-size: 13px; font-weight: 800; }}
 QLabel#StepTitle {{ font-size: 15px; font-weight: 700; }}
@@ -96,7 +104,7 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
 QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 4px; }}
 QScrollBar::handle:horizontal {{ background: rgba(80, 88, 122, 0.35); border-radius: 3px; min-width: 30px; }}
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
-"""
+""".replace("CHECK_ICON", (FONT_DIR.parent / "data" / "ui" / "check.svg").as_posix())
 
 
 def ui_font() -> QFont:

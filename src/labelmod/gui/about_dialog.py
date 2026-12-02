@@ -19,9 +19,15 @@ class AboutDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("About")
         self._table, self._on_updated, self._fetch = table, on_data_updated, fetch
-        self.resize(460, 300)
+        self.setMinimumSize(460, 360)
         v = QVBoxLayout(self); v.setContentsMargins(24, 20, 24, 20); v.setSpacing(10)
-        h = QLabel("Pharmacy Label Modifier"); h.setObjectName("DialogHeading"); v.addWidget(h)
+        from .logo import logo_pixmap
+        top = QHBoxLayout(); top.setSpacing(14)
+        lg = QLabel(); lg.setPixmap(logo_pixmap(64)); lg.setFixedSize(64, 64)
+        top.addWidget(lg)
+        h = QLabel("Pharmacy Label Modifier"); h.setObjectName("DialogHeading")
+        top.addWidget(h); top.addStretch()
+        v.addLayout(top)
         ver = QLabel(f"Version {__version__}"); ver.setObjectName("Muted"); v.addWidget(ver)
         body = QLabel("Works offline. Patient details never leave this computer. 'Check for updates' only "
                       "downloads the phrase list, pictograms and new app versions.")

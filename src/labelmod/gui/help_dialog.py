@@ -56,6 +56,9 @@ class HelpDialog(QDialog):
             v.addWidget(l)
             self._texts.append(text)
 
+        from .logo import logo_pixmap
+        lg = QLabel(); lg.setPixmap(logo_pixmap(56)); lg.setFixedSize(56, 56)
+        v.addWidget(lg)
         add("How this works", "DialogHeading")
         for i, (t, body) in enumerate(HOW, 1):
             card = QLabel(f"<b>{i}. {t}</b><br>{body}")

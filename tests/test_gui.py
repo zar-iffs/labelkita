@@ -238,3 +238,51 @@ def test_contribute_add_pictogram_and_export(win, qtbot, tmp_path, monkeypatch):
     with zipfile.ZipFile(out) as z:
         assert set(z.namelist()) == {"local_phrases.csv", "pictograms/with_water.svg"}
         assert "dengan air" in z.read("local_phrases.csv").decode("utf-8")
+
+
+def _pdf_printer(tmp_path, monkeypatch, win):
+    from PySide6.QtPrintSupport import QPrinter
+    out = tmp_path / "printed.pdf"
+    printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+    printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
+    printer.setOutputFileName(str(out))
+    monkeypatch.setattr(win, "choose_printer", lambda: printer)
+    return out
+
+
+def test_every_label_has_a_tick_box_ticked_by_default(win):
+    win.open_pdf(FIX / "sample-3-meds.pdf")
+    win.set_choice(Language.CHINESE, Layout.LOW_VISION)
+    assert len(win.tick_boxes) == 6 and all(b.isChecked() for b in win.tick_boxes)
+    assert "6" in win.print_button.text()
+
+
+def test_print_only_ticked_labels(win, monkeypatch, tmp_path):
+    import pdfplumber
+    out = _pdf_printer(tmp_path, monkeypatch, win)
+    win.open_pdf(FIX / "sample-3-meds.pdf")
+    win.set_choice(Language.CHINESE, Layout.STANDARD)
+    win.tick_boxes[1].setChecked(False)
+    assert "2" in win.print_button.text()
+    win.print_labels()
+    with pdfplumber.open(out) as p:
+        assert len(p.pages) == 2
+        text = " ".join(pg.extract_text() for pg in p.pages)
+    assert "SIMVASTATIN" not in text and "METFORMIN" in text and "OMEPRAZOLE" in text
+
+
+def test_nothing_ticked_disables_print(win):
+    win.open_pdf(FIX / "sample-3-meds.pdf")
+    win.set_choice(Language.CHINESE, Layout.STANDARD)
+    for b in win.tick_boxes:
+        b.setChecked(False)
+    assert not win.print_button.isEnabled()
+    win.select_all(True)
+    assert win.print_button.isEnabled() and all(b.isChecked() for b in win.tick_boxes)
+
+
+def test_app_logo_is_used(win):
+    from labelmod.gui.logo import LOGO_SVG, logo_pixmap
+    assert LOGO_SVG.exists()
+    assert not win.windowIcon().isNull()
+    assert not logo_pixmap(64).isNull()

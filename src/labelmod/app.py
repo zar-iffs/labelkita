@@ -30,6 +30,8 @@ def main() -> int:
     app.setApplicationName("Pharmacy Label Modifier")
     from labelmod.gui import theme
     theme.apply(app)
+    from labelmod.gui.logo import logo_icon
+    app.setWindowIcon(logo_icon())
     w = build_window()
     w.show()
     if len(sys.argv) > 1 and sys.argv[1].lower().endswith(".pdf"):

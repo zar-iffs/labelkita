@@ -14,5 +14,6 @@ a = Analysis(
               "PySide6.QtMultimedia", "PySide6.QtQuick", "PySide6.QtQml"],
 )
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="LabelModifier", console=False, upx=False)
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="LabelModifier", console=False, upx=False,
+          icon=str(ROOT / "build" / "icon.ico"))
 coll = COLLECT(exe, a.binaries, a.datas, name="LabelModifier", upx=False)
