@@ -68,6 +68,17 @@ class PhraseTable:
             return m
         return l or m
 
+    def resolve(self, kind: str, key: str, lang) -> PhraseEntry | None:
+        """Best entry for one language: a verified master entry that has this language, else a
+        local entry that has it, else any entry with it, else whatever exists (for pictograms)."""
+        k = (kind, norm(key))
+        m, l = self._master.get(k), self._local.get(k)
+        has = lambda e: e is not None and bool(e.text_for(lang))  # noqa: E731
+        for e in ((m if m is not None and m.verified else None), l, m):
+            if has(e):
+                return e
+        return self.lookup(kind, key)
+
     def add_local(self, entry: PhraseEntry) -> None:
         if self._local_path is None:
             raise RuntimeError("no local phrase file configured")

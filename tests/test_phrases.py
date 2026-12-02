@@ -70,3 +70,15 @@ def test_shipped_master_covers_sample_for_chinese_and_tamil():
     t = PhraseTable.load(MASTER_PATH, None)
     for lang in (Language.CHINESE, Language.TAMIL):
         assert build_labels(labels, lang, Layout.STANDARD, t)
+
+
+def test_local_fills_a_language_the_verified_master_lacks(tmp_path):
+    from labelmod.model import Language
+    master = tmp_path / "m.csv"
+    master.write_text("kind,key,zh,ta,sem,plain_ms,pictograms,added_by,verified_by\n"
+                      "phrase,a,M-A,,,,night,x,verifier\n", encoding="utf-8")
+    t = PhraseTable.load(master, tmp_path / "local.csv")
+    t.add_local(PhraseEntry(key="a", kind="phrase", zh="M-A", sem="L-SEM", pictograms=["night"], added_by="p"))
+    assert t.resolve("phrase", "a", Language.SEMAI).sem == "L-SEM"
+    assert not t.resolve("phrase", "a", Language.SEMAI).verified
+    assert t.resolve("phrase", "a", Language.CHINESE).verified  # Chinese still uses the verified master

@@ -22,7 +22,7 @@ class _Collector:
         self.used: list[PhraseEntry] = []
 
     def get(self, kind: str, key: str, fallback: str | None = None) -> str:
-        e = self.table.lookup(kind, key)
+        e = self.table.resolve(kind, key, self.lang)
         text = e.text_for(self.lang) if e else ""
         if e and text:
             self.used.append(e)
