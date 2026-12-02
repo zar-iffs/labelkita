@@ -10,7 +10,7 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QFileDialog, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFileDialog, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
                                QGridLayout, QMainWindow, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 from ..layout import DoesNotFit, LabelSize, layout_label
@@ -148,7 +148,7 @@ def _icon_button(name: str, tip: str) -> QPushButton:
     b.setIconSize(QSize(22, 22)); b.setFixedSize(46, 46); b.setToolTip(tip)
     b.setCursor(Qt.CursorShape.PointingHandCursor)
     shadow = QGraphicsDropShadowEffect(b)
-    shadow.setBlurRadius(18); shadow.setOffset(0, 4); shadow.setColor(QColor(64, 62, 180, 90))
+    shadow.setBlurRadius(18); shadow.setOffset(0, 4); shadow.setColor(QColor(*map(int, theme.colors()["SHADOW"].split(","))))
     b.setGraphicsEffect(shadow)
     return b
 
@@ -167,7 +167,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Pharmacy Label Modifier")
         self.setWindowIcon(logo_icon())
         self.setAcceptDrops(True)
-        self.setStyleSheet(theme.STYLESHEET)
+        self.skin = theme.set_current(self._settings.get("skin", theme.DEFAULT_SKIN))
+        self.setStyleSheet(theme.stylesheet(self.skin))
 
         root = QWidget(); root.setObjectName("Root")
         self.setCentralWidget(root)
@@ -195,7 +196,10 @@ class MainWindow(QMainWindow):
         self.contribute_button.clicked.connect(self.show_contribute)
         self.about_button = _icon_button("info", "About & check for updates")
         self.about_button.clicked.connect(self.show_about)
-        for bt in (self.help_button, self.contribute_button, self.about_button):
+        self.skin_button = _icon_button("sun", "")
+        self.skin_button.clicked.connect(self.toggle_skin)
+        self._refresh_skin_button()
+        for bt in (self.skin_button, self.help_button, self.contribute_button, self.about_button):
             h.addWidget(bt)
         outer.addWidget(header)
 
@@ -298,6 +302,33 @@ class MainWindow(QMainWindow):
     def _save_settings(self) -> None:
         self._settings_path.parent.mkdir(parents=True, exist_ok=True)
         self._settings_path.write_text(json.dumps(self._settings), encoding="utf-8")
+
+    # skins change only the app's screens; printed labels stay the same
+    def set_skin(self, skin: str) -> None:
+        self.skin = theme.set_current(skin)
+        self._settings["skin"] = self.skin
+        self._save_settings()
+        css = theme.stylesheet(self.skin)
+        app = QApplication.instance()
+        if app is not None:
+            app.setStyleSheet(css)
+        self.setStyleSheet(css)
+        for b in (self.skin_button, self.help_button, self.contribute_button, self.about_button):
+            b.graphicsEffect().setColor(QColor(*map(int, theme.colors()["SHADOW"].split(","))))
+        self._refresh_skin_button()
+        ticks = [b.isChecked() for b in self.tick_boxes]
+        self.rebuild()  # redraws the preview card shadows; keep the pharmacist's ticks
+        if len(ticks) == len(self.tick_boxes):
+            for b, on in zip(self.tick_boxes, ticks):
+                b.setChecked(on)
+
+    def toggle_skin(self) -> None:
+        self.set_skin("glass" if self.skin == "dark" else "dark")
+
+    def _refresh_skin_button(self) -> None:
+        dark = self.skin == "dark"
+        self.skin_button.setIcon(icon("sun" if dark else "moon", "#FFFFFF", 22))
+        self.skin_button.setToolTip("Switch to light glass" if dark else "Switch to dark glass")
 
     def set_label_size(self, size: LabelSize) -> None:
         self.label_size = size
@@ -448,7 +479,7 @@ class MainWindow(QMainWindow):
         lbl.setFixedSize(pm.size())
         lbl.setStyleSheet("background:white; border-radius: 4px;")
         shadow = QGraphicsDropShadowEffect(lbl)
-        shadow.setBlurRadius(28); shadow.setOffset(0, 6); shadow.setColor(QColor(40, 44, 110, 45))
+        shadow.setBlurRadius(28); shadow.setOffset(0, 6); shadow.setColor(QColor(*map(int, theme.colors()["CARD_SHADOW"].split(","))))
         lbl.setGraphicsEffect(shadow)
         lbl.mousePressEvent = lambda e, t=tick: t.toggle()  # click the label to tick/untick it
         lbl.setCursor(Qt.CursorShape.PointingHandCursor)

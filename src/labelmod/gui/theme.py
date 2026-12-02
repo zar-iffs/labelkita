@@ -1,57 +1,85 @@
-"""Glass skin: soft blue-to-lilac backdrop, frosted white cards, indigo accent."""
+"""Two skins: light glass (default) and dark glass. Only the app's screens change; printed labels never do."""
 from __future__ import annotations
 
 from PySide6.QtGui import QFont, QFontDatabase
 
 from ..layout import FONT_DIR
 
-TEXT = "#1C223E"
-MUTED = "#50587A"
-HINT = "#828AA5"
-ACCENT = "#5856D6"
-ACCENT_DARK = "#403EB4"
-ACCENT_HOVER = "#6C6AE6"
-ACCENT_TINT = "rgba(236, 236, 255, 0.85)"
-CARD = "rgba(255, 255, 255, 0.60)"
-CARD_BORDER = "rgba(255, 255, 255, 0.85)"
-SOFT = "rgba(255, 255, 255, 0.62)"
-HOVER = "rgba(255, 255, 255, 0.85)"
-LINE = "#CED4F0"
-GRADIENT = "qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #BCD6FF, stop:0.55 #DCD6FB, stop:1 #EED4FA)"
+DEFAULT_SKIN = "glass"
 
-STYLESHEET = f"""
+SKINS: dict[str, dict[str, str]] = {
+    # soft blue-to-lilac backdrop, frosted white cards, indigo accent
+    "glass": dict(
+        TEXT="#1C223E", MUTED="#50587A", HINT="#828AA5",
+        ACCENT="#5856D6", ACCENT_DARK="#403EB4", ACCENT_HOVER="#6C6AE6", ACCENT_LIGHT="#8C7CFF",
+        ACCENT_LIGHT_HOVER="#9D90FF", ACCENT_DISABLED="rgba(88, 86, 214, 0.35)",
+        ACCENT_TINT="rgba(236, 236, 255, 0.85)",
+        CARD="rgba(255, 255, 255, 0.60)", CARD_BORDER="rgba(255, 255, 255, 0.85)",
+        SOFT="rgba(255, 255, 255, 0.62)", HOVER="rgba(255, 255, 255, 0.85)",
+        DASH="#A9B0E0", OPTION_HOVER_BORDER="#A0A8DC", LINE="#CED4F0",
+        INPUT="rgba(251, 251, 255, 0.95)", TICK_BG="rgba(255, 255, 255, 0.9)",
+        ICON_BORDER="rgba(255, 255, 255, 0.55)", TOOLTIP="white",
+        SCROLL="rgba(80, 88, 122, 0.35)",
+        OK_BG="rgba(220, 247, 232, 0.9)", OK="#14874E",
+        ERR_BG="rgba(255, 233, 237, 0.95)", ERR="#C4243C",
+        WARN_BG="rgba(255, 243, 214, 0.95)", WARN="#8A5200", WARN_BORDER="rgba(240, 200, 120, 0.8)",
+        GRADIENT="qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #BCD6FF, stop:0.55 #DCD6FB, stop:1 #EED4FA)",
+        SHADOW="64, 62, 180, 90", CARD_SHADOW="40, 44, 110, 45",
+    ),
+    # deep navy-to-plum backdrop, smoked glass cards, brighter indigo accent
+    "dark": dict(
+        TEXT="#ECEEFF", MUTED="#AEB4DA", HINT="#7D85AD",
+        ACCENT="#6E6AF5", ACCENT_DARK="#5552D8", ACCENT_HOVER="#8783FF", ACCENT_LIGHT="#9C8CFF",
+        ACCENT_LIGHT_HOVER="#ADA0FF", ACCENT_DISABLED="rgba(110, 106, 245, 0.30)",
+        ACCENT_TINT="rgba(124, 120, 255, 0.20)",
+        CARD="rgba(255, 255, 255, 0.07)", CARD_BORDER="rgba(255, 255, 255, 0.14)",
+        SOFT="rgba(255, 255, 255, 0.06)", HOVER="rgba(255, 255, 255, 0.12)",
+        DASH="rgba(174, 180, 218, 0.45)", OPTION_HOVER_BORDER="rgba(174, 180, 218, 0.6)",
+        LINE="rgba(255, 255, 255, 0.18)",
+        INPUT="rgba(255, 255, 255, 0.08)", TICK_BG="rgba(255, 255, 255, 0.10)",
+        ICON_BORDER="rgba(255, 255, 255, 0.22)", TOOLTIP="#23264A",
+        SCROLL="rgba(174, 180, 218, 0.35)",
+        OK_BG="rgba(40, 160, 100, 0.20)", OK="#7BE0A8",
+        ERR_BG="rgba(230, 60, 90, 0.20)", ERR="#FF9AAB",
+        WARN_BG="rgba(240, 170, 60, 0.18)", WARN="#FFD08A", WARN_BORDER="rgba(240, 180, 90, 0.45)",
+        GRADIENT="qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0E1433, stop:0.55 #1E1A4A, stop:1 #3A1D55)",
+        SHADOW="0, 0, 0, 120", CARD_SHADOW="0, 0, 0, 110",
+    ),
+}
+
+SKIN_NAMES = {"glass": "Light glass", "dark": "Dark glass"}
+
+_TEMPLATE = """
 * {{ color: {TEXT}; }}
 QWidget#Root, QDialog {{ background: {GRADIENT}; }}
 QFrame#Glass {{ background: {CARD}; border: 1px solid {CARD_BORDER}; border-radius: 18px; }}
 QLabel {{ background: transparent; }}
 
-QLabel#Logo {{ background: {ACCENT}; border-radius: 12px; color: white; font-size: 20px; font-weight: 800; }}
 QLabel#AppTitle {{ font-size: 21px; font-weight: 800; }}
 QLabel#AppSubtitle {{ color: {MUTED}; font-size: 12px; }}
 QLabel#Badge {{ color: {MUTED}; font-size: 12px; }}
-QPushButton#IconButton {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #8C7CFF, stop:1 {ACCENT});
-                         border: 1px solid rgba(255, 255, 255, 0.55); border-radius: 14px; }}
-QPushButton#IconButton:hover {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #9D90FF, stop:1 {ACCENT_HOVER}); }}
+QPushButton#IconButton {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {ACCENT_LIGHT}, stop:1 {ACCENT});
+                         border: 1px solid {ICON_BORDER}; border-radius: 14px; }}
+QPushButton#IconButton:hover {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {ACCENT_LIGHT_HOVER}, stop:1 {ACCENT_HOVER}); }}
 QPushButton#IconButton:pressed {{ background: {ACCENT_DARK}; }}
 QCheckBox#Tick {{ color: {MUTED}; font-size: 12px; font-weight: 700; spacing: 8px; }}
 QCheckBox#Tick:checked {{ color: {TEXT}; }}
-QCheckBox#Tick::indicator {{ width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid #A9B0E0;
-                            background: rgba(255, 255, 255, 0.9); }}
-QCheckBox#Tick::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT};
-                                    image: url(CHECK_ICON); }}
+QCheckBox#Tick::indicator {{ width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid {DASH};
+                            background: {TICK_BG}; }}
+QCheckBox#Tick::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; image: url(CHECK_ICON); }}
 
 QLabel#StepNum {{ background: {ACCENT}; color: white; border-radius: 13px; font-size: 13px; font-weight: 800; }}
 QLabel#StepTitle {{ font-size: 15px; font-weight: 700; }}
 QLabel#SectionTitle {{ color: {MUTED}; font-size: 12px; font-weight: 600; }}
 
-QFrame#DropZone {{ background: {SOFT}; border: 2px dashed #A9B0E0; border-radius: 14px; }}
+QFrame#DropZone {{ background: {SOFT}; border: 2px dashed {DASH}; border-radius: 14px; }}
 QFrame#DropZone:hover {{ border-color: {ACCENT}; background: {HOVER}; }}
 QFrame#DropZone[loaded="true"] {{ border: 2px solid {ACCENT}; background: {ACCENT_TINT}; }}
 QLabel#DropTitle {{ font-size: 14px; font-weight: 700; }}
 QLabel#DropHint {{ color: {MUTED}; font-size: 12px; }}
 
 QPushButton#Option {{ text-align: left; background: {SOFT}; border: 1px solid {CARD_BORDER}; border-radius: 12px; }}
-QPushButton#Option:hover {{ background: {HOVER}; border-color: #A0A8DC; }}
+QPushButton#Option:hover {{ background: {HOVER}; border-color: {OPTION_HOVER_BORDER}; }}
 QPushButton#Option:checked {{ border: 2px solid {ACCENT}; background: {ACCENT_TINT}; }}
 QLabel#OptionTitle {{ font-size: 14px; font-weight: 700; }}
 QLabel#OptionSub {{ font-size: 12px; color: {MUTED}; }}
@@ -63,17 +91,17 @@ QPushButton#Primary {{ background: {ACCENT}; color: white; border: none; border-
                       font-size: 16px; font-weight: 800; }}
 QPushButton#Primary:hover {{ background: {ACCENT_HOVER}; }}
 QPushButton#Primary:pressed {{ background: {ACCENT_DARK}; }}
-QPushButton#Primary:disabled {{ background: rgba(88, 86, 214, 0.35); color: rgba(255, 255, 255, 0.9); }}
+QPushButton#Primary:disabled {{ background: {ACCENT_DISABLED}; color: rgba(255, 255, 255, 0.9); }}
 QPushButton#PrimarySmall {{ background: {ACCENT}; color: white; border: none; border-radius: 10px; padding: 9px 16px;
                            font-weight: 700; }}
-QPushButton#PrimarySmall:disabled {{ background: rgba(88, 86, 214, 0.35); }}
-QPushButton#Link {{ background: transparent; border: none; color: {ACCENT}; font-size: 12px; font-weight: 700; }}
+QPushButton#PrimarySmall:disabled {{ background: {ACCENT_DISABLED}; }}
+QPushButton#Link {{ background: transparent; border: none; color: {ACCENT_LINK}; font-size: 12px; font-weight: 700; }}
 
 QLabel#Status {{ border-radius: 10px; padding: 10px 12px; font-size: 12px; background: {SOFT}; color: {MUTED}; }}
-QLabel#Status[kind="ok"] {{ background: rgba(220, 247, 232, 0.9); color: #14874E; }}
-QLabel#Status[kind="error"] {{ background: rgba(255, 233, 237, 0.95); color: #C4243C; }}
-QLabel#Status[kind="warn"] {{ background: rgba(255, 243, 214, 0.95); color: #8A5200; }}
-QLabel#Banner {{ background: rgba(255, 243, 214, 0.95); color: #8A5200; border: 1px solid rgba(240, 200, 120, 0.8);
+QLabel#Status[kind="ok"] {{ background: {OK_BG}; color: {OK}; }}
+QLabel#Status[kind="error"] {{ background: {ERR_BG}; color: {ERR}; }}
+QLabel#Status[kind="warn"] {{ background: {WARN_BG}; color: {WARN}; }}
+QLabel#Banner {{ background: {WARN_BG}; color: {WARN}; border: 1px solid {WARN_BORDER};
                 border-radius: 12px; padding: 9px 12px; font-size: 12px; }}
 
 QScrollArea#PreviewScroll, QWidget#PreviewHost {{ background: transparent; border: none; }}
@@ -87,9 +115,9 @@ QLabel#DialogSub {{ font-size: 14px; font-weight: 700; margin-top: 6px; }}
 QLabel#Muted {{ color: {MUTED}; }}
 QLabel#HelpCard {{ background: {CARD}; border: 1px solid {CARD_BORDER}; border-radius: 12px; padding: 10px 12px; }}
 QScrollArea#DialogScroll, QWidget#DialogHost {{ background: transparent; border: none; }}
-QLineEdit, QComboBox {{ background: rgba(251, 251, 255, 0.95); border: 1px solid {LINE}; border-radius: 9px;
-                       padding: 7px 9px; }}
+QLineEdit, QComboBox {{ background: {INPUT}; border: 1px solid {LINE}; border-radius: 9px; padding: 7px 9px; }}
 QLineEdit:focus, QComboBox:focus {{ border: 1.5px solid {ACCENT}; }}
+QComboBox QAbstractItemView {{ background: {TOOLTIP}; selection-background-color: {ACCENT}; }}
 QGroupBox {{ background: {CARD}; border: 1px solid {CARD_BORDER}; border-radius: 12px; margin-top: 14px;
             padding: 12px; font-weight: 700; }}
 QGroupBox::title {{ subcontrol-origin: margin; left: 12px; padding: 0 4px; }}
@@ -97,14 +125,44 @@ QDialog QPushButton {{ background: {SOFT}; border: 1px solid {CARD_BORDER}; bord
 QDialog QPushButton:hover {{ background: {HOVER}; }}
 QDialog QPushButton:default {{ background: {ACCENT}; color: white; border-color: {ACCENT}; font-weight: 700; }}
 QDialog QPushButton:disabled {{ color: {HINT}; }}
-QToolTip {{ background: white; color: {TEXT}; border: 1px solid {LINE}; padding: 4px 6px; }}
+QToolTip {{ background: {TOOLTIP}; color: {TEXT}; border: 1px solid {LINE}; padding: 4px 6px; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 4px; }}
-QScrollBar::handle:vertical {{ background: rgba(80, 88, 122, 0.35); border-radius: 3px; min-height: 30px; }}
+QScrollBar::handle:vertical {{ background: {SCROLL}; border-radius: 3px; min-height: 30px; }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
 QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 4px; }}
-QScrollBar::handle:horizontal {{ background: rgba(80, 88, 122, 0.35); border-radius: 3px; min-width: 30px; }}
+QScrollBar::handle:horizontal {{ background: {SCROLL}; border-radius: 3px; min-width: 30px; }}
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
-""".replace("CHECK_ICON", (FONT_DIR.parent / "data" / "ui" / "check.svg").as_posix())
+"""
+
+_CHECK_ICON = (FONT_DIR.parent / "data" / "ui" / "check.svg").as_posix()
+_current = DEFAULT_SKIN
+
+
+def colors(skin: str | None = None) -> dict[str, str]:
+    c = dict(SKINS[skin or _current])
+    # links sit on the card, so on dark glass they need the lighter accent to stay readable
+    c["ACCENT_LINK"] = c["ACCENT_LIGHT_HOVER"] if (skin or _current) == "dark" else c["ACCENT"]
+    return c
+
+
+def stylesheet(skin: str = DEFAULT_SKIN) -> str:
+    return _TEMPLATE.format(**colors(skin)).replace("CHECK_ICON", _CHECK_ICON)
+
+
+def current() -> str:
+    return _current
+
+
+def set_current(skin: str) -> str:
+    global _current
+    _current = skin if skin in SKINS else DEFAULT_SKIN
+    return _current
+
+
+STYLESHEET = stylesheet(DEFAULT_SKIN)
+
+# kept for older imports
+TEXT, MUTED, HINT, ACCENT = (SKINS["glass"][k] for k in ("TEXT", "MUTED", "HINT", "ACCENT"))
 
 
 def ui_font() -> QFont:
@@ -116,7 +174,7 @@ def ui_font() -> QFont:
     return f
 
 
-def apply(app) -> None:
+def apply(app, skin: str = DEFAULT_SKIN) -> None:
     app.setStyle("Fusion")
     app.setFont(ui_font())
-    app.setStyleSheet(STYLESHEET)
+    app.setStyleSheet(stylesheet(set_current(skin)))

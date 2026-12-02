@@ -286,3 +286,41 @@ def test_app_logo_is_used(win):
     assert LOGO_SVG.exists()
     assert not win.windowIcon().isNull()
     assert not logo_pixmap(64).isNull()
+
+
+def test_light_glass_is_the_default_skin(win):
+    assert win.skin == "glass"
+    assert "#BCD6FF" in win.styleSheet()
+
+
+def test_skin_button_switches_to_dark_and_is_remembered(win, qtbot, tmp_path):
+    from labelmod.gui import theme
+    win.skin_button.click()
+    assert win.skin == "dark" and "#0E1433" in win.styleSheet()
+    table = PhraseTable.load(tmp_path / "master.csv", tmp_path / "local.csv")
+    w2 = MainWindow(table, tmp_path / "settings.json"); qtbot.addWidget(w2)
+    assert w2.skin == "dark"
+    w2.skin_button.click()
+    assert w2.skin == "glass"
+    theme.set_current("glass")
+
+
+def test_skin_switch_keeps_ticks_and_does_not_change_printed_labels(win, tmp_path):
+    from labelmod.render import render_preview
+    from labelmod.gui import theme
+    win.open_pdf(FIX / "sample-3-meds.pdf")
+    before = [render_preview(p, 150) for p in win._placed]
+    win.tick_boxes[1].setChecked(False)
+    win.toggle_skin()
+    try:
+        assert [b.isChecked() for b in win.tick_boxes] == [True, False, True]
+        assert [render_preview(p, 150) for p in win._placed] == before
+    finally:
+        theme.set_current("glass")
+
+
+def test_every_skin_fills_every_colour():
+    from labelmod.gui import theme
+    for name in theme.SKINS:
+        css = theme.stylesheet(name)
+        assert "{" in css and "CHECK_ICON" not in css

@@ -29,7 +29,12 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("Pharmacy Label Modifier")
     from labelmod.gui import theme
-    theme.apply(app)
+    import json
+    try:
+        skin = json.loads((user_dir() / "settings.json").read_text(encoding="utf-8")).get("skin", theme.DEFAULT_SKIN)
+    except (OSError, ValueError, AttributeError):
+        skin = theme.DEFAULT_SKIN
+    theme.apply(app, skin)
     from labelmod.gui.logo import logo_icon
     app.setWindowIcon(logo_icon())
     w = build_window()
