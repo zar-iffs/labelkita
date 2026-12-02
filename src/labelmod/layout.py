@@ -1,0 +1,203 @@
+"""Place the lines and pictograms of one label on the label stock.
+
+All positions are in millimetres from the top-left of the label. Text shrinks
+step by step to each role's minimum size; if it still doesn't fit the label is
+refused (DoesNotFit) rather than clipped.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum
+from pathlib import Path
+
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QFont, QFontDatabase, QFontMetricsF, QGuiApplication, QImage
+
+from .model import LabelContent, Layout
+
+FONT_DIR = Path(__file__).parent / "fonts"
+FAMILIES = ["Noto Sans", "Noto Sans Tamil", "Noto Sans CJK SC"]
+MEASURE_DPI = 600
+MARGIN = 2.0      # mm
+GAP = 0.5         # mm between lines
+PICTO_GAP = 1.0   # mm
+STEP = 0.5        # pt
+
+
+class LabelSize(Enum):
+    STANDARD_90x60 = (90.0, 60.0)
+    FISICIEN_80x60 = (80.0, 60.0)
+
+    @property
+    def width(self) -> float:
+        return self.value[0]
+
+    @property
+    def height(self) -> float:
+        return self.value[1]
+
+
+class DoesNotFit(Exception):
+    def __init__(self, role: str):
+        self.role = role
+        super().__init__(f"The {role.replace('_', ' ')} text is too long to fit on the label")
+
+
+@dataclass(frozen=True)
+class Style:
+    pt: float
+    min_pt: float
+    bold: bool = False
+    center: bool = False
+
+
+_SMALL = {
+    "facility": Style(6.5, 4.5, bold=True, center=True),
+    "address": Style(4.5, 3.5, center=True),
+    "patient": Style(6, 4.5),
+    "ic_rn": Style(6, 4.5),
+    "quantity_date": Style(5.5, 4.5),
+    "prepared_by": Style(5, 4),
+    "instruction_ms": Style(5.5, 4.5),
+    "warning": Style(5.5, 4.5, bold=True, center=True),
+}
+STYLES: dict[Layout, dict[str, Style]] = {
+    Layout.STANDARD: {**_SMALL, "drug": Style(8.5, 6, bold=True), "instruction": Style(9, 6.5, bold=True),
+                      "indication": Style(7, 5.5)},
+    Layout.HEARING: {**_SMALL, "drug": Style(9, 7, bold=True), "instruction": Style(11, 8, bold=True),
+                     "indication": Style(8, 6)},
+    Layout.LOW_VISION: {**_SMALL, "patient": Style(7, 5.5), "drug": Style(16, 12, bold=True),
+                        "instruction": Style(16, 12, bold=True), "indication": Style(14, 12, bold=True),
+                        "warning": Style(7, 5, bold=True, center=True)},
+}
+PICTO_MM = {Layout.STANDARD: 8.0, Layout.HEARING: 12.0, Layout.LOW_VISION: 12.0}
+PICTO_MIN_MM = 6.0
+
+
+@dataclass(frozen=True)
+class PlacedText:
+    role: str
+    text: str
+    rect: QRectF
+    point_size: float
+    bold: bool
+    center: bool
+
+
+@dataclass(frozen=True)
+class PlacedPictogram:
+    name: str
+    rect: QRectF
+
+
+@dataclass(frozen=True)
+class PlacedLabel:
+    texts: list[PlacedText]
+    pictograms: list[PlacedPictogram]
+    size: LabelSize
+    unverified: bool
+
+
+_fonts_loaded = False
+
+
+def ensure_fonts() -> None:
+    global _fonts_loaded
+    if _fonts_loaded:
+        return
+    if QGuiApplication.instance() is None:
+        raise RuntimeError("a Qt application must exist before laying out labels")
+    for f in sorted(FONT_DIR.glob("*.tt[fc]")):
+        QFontDatabase.addApplicationFont(str(f))
+    _fonts_loaded = True
+
+
+def make_font(pt: float, bold: bool) -> QFont:
+    """Fonts are sized in pixels of a 600 dpi grid; painters scale that grid to the real device.
+
+    This makes line wrapping identical on screen, PDF and every printer resolution, so text
+    measured here is drawn exactly the same everywhere (no clipped words).
+    """
+    f = QFont()
+    f.setFamilies(FAMILIES)
+    f.setPixelSize(max(1, round(pt * MEASURE_DPI / 72)))
+    f.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
+    f.setBold(bold)
+    return f
+
+
+_measure_img: QImage | None = None
+
+
+def _device() -> QImage:
+    global _measure_img
+    if _measure_img is None:
+        _measure_img = QImage(1, 1, QImage.Format.Format_RGB32)
+        dpm = round(MEASURE_DPI / 0.0254)
+        _measure_img.setDotsPerMeterX(dpm)
+        _measure_img.setDotsPerMeterY(dpm)
+    return _measure_img
+
+
+def text_flags(center: bool) -> int:
+    return int((Qt.AlignmentFlag.AlignHCenter if center else Qt.AlignmentFlag.AlignLeft)
+               | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap)
+
+
+def _height_mm(text: str, pt: float, bold: bool, width_mm: float) -> float:
+    fm = QFontMetricsF(make_font(pt, bold), _device())
+    px = MEASURE_DPI / 25.4
+    # measure 2% narrower than the space we draw in, as a safety margin for shaping differences
+    r = fm.boundingRect(QRectF(0, 0, width_mm * px * 0.98, 1e6), text_flags(False), text)
+    if r.width() > width_mm * px * 0.98 + 0.5:  # a single unbreakable word wider than the space
+        return float("inf")
+    return r.height() / px
+
+
+def layout_label(c: LabelContent, size: LabelSize) -> PlacedLabel:
+    ensure_fonts()
+    styles = STYLES[c.layout]
+    lines = [(r, t) for r, t in c.lines if t]
+    avail_h = size.height - 2 * MARGIN
+
+    pics: list[PlacedPictogram] = []
+    text_w = size.width - 2 * MARGIN
+    if c.pictograms:
+        n = len(c.pictograms)
+        s = min(PICTO_MM[c.layout], (avail_h - PICTO_GAP * (n - 1)) / n)
+        s = max(s, PICTO_MIN_MM)
+        per_col = max(1, int((avail_h + PICTO_GAP) // (s + PICTO_GAP)))
+        cols = -(-n // per_col)
+        text_w -= cols * (s + PICTO_GAP)
+        x0 = size.width - MARGIN - cols * (s + PICTO_GAP) + PICTO_GAP
+        for i, name in enumerate(c.pictograms):
+            col, row = divmod(i, per_col)
+            pics.append(PlacedPictogram(name, QRectF(x0 + col * (s + PICTO_GAP), MARGIN + row * (s + PICTO_GAP), s, s)))
+
+    pts = [styles[r].pt for r, _ in lines]
+
+    def heights():
+        return [_height_mm(t, pt, styles[r].bold, text_w) for (r, t), pt in zip(lines, pts)]
+
+    hs = heights()
+    while sum(hs) + GAP * (len(lines) - 1) > avail_h:
+        shrunk = False
+        for i, (r, _) in enumerate(lines):
+            if pts[i] - STEP >= styles[r].min_pt - 1e-9:
+                pts[i] -= STEP
+                shrunk = True
+        if not shrunk:
+            worst = max(range(len(lines)), key=lambda i: hs[i])
+            raise DoesNotFit(lines[worst][0])
+        hs = heights()
+
+    placed: list[PlacedText] = []
+    y = MARGIN
+    spare = avail_h - (sum(hs) + GAP * (len(lines) - 1))
+    for i, ((r, t), pt, h) in enumerate(zip(lines, pts, hs)):
+        if r == "warning" and i == len(lines) - 1:
+            y += spare  # warning sits at the bottom edge
+        st = styles[r]
+        placed.append(PlacedText(r, t, QRectF(MARGIN, y, text_w, h), pt, st.bold, st.center))
+        y += h + GAP
+    return PlacedLabel(placed, pics, size, c.unverified)
