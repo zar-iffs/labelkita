@@ -1,0 +1,31 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - name: Tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: pytest -q
+      - name: Build portable app
+        run: pyinstaller build/labelmod.spec --noconfirm --distpath dist --workpath build/out
+      - name: Zip
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/LabelModifier -DestinationPath dist/labelmod-portable.zip
+          python scripts/make_data_zip.py dist/labelmod-data.zip
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/labelmod-portable.zip
+            dist/labelmod-data.zip

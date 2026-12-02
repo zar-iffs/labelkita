@@ -1,5 +1,36 @@
 # Pharmacy Label Modifier
 
-Offline Windows app that turns PhIS label PDFs into translated (Chinese, Tamil, Semai) and accessible (low vision, hearing impaired) labels.
+An offline Windows app that turns a label PDF saved from PhIS into labels a patient can understand:
 
-Dev setup: `python -m venv .venv && .venv/bin/pip install -e ".[dev]" && .venv/bin/pytest`
+- **Languages:** Chinese, Tamil, Semai (Malay kept in small type for the pharmacist to check)
+- **Layouts:** Standard, Low vision (two large-print labels per medicine), Hearing impaired (pictures + short wording)
+
+Patient details never leave the computer. Nothing is saved after printing.
+
+## For pharmacists
+
+1. **Install:** download `labelmod-portable.zip` from the latest release, unzip it anywhere (Desktop or a USB stick) and run `LabelModifier.exe`. No installer or admin rights needed.
+2. **Use:** save the label PDF from PhIS, then drag it onto the window (or click *Open PhIS PDF*). Choose the language and layout, check the preview, and click *Print*. Pick your label printer the first time; the app remembers it. Set *Label* to 8 x 6 cm for FiSiCien printers.
+3. **New wording:** if the label has wording the app hasn't seen, it asks for a translation before printing. Only fill this in if you speak that language. Your entry is used straight away and is shown as *not yet verified* until a verifier checks it.
+4. **Share your additions:** *About / Updates* > *Export my additions*, then send the file to the phrase list keeper.
+5. **Updates:** *About / Updates* > *Check for updates* downloads the latest phrase list and pictograms. It sends nothing about you or your patients.
+
+Fully blind patients: keep using the LUMOKU QR label for now.
+
+## For the phrase list keeper
+
+The phrase list is `src/labelmod/data/phrases.csv` (opens in Excel; keep UTF-8). Columns:
+`kind` (unit, phrase, indication, warning, template), `key` (the Malay wording exactly as on the PhIS label), `zh`, `ta`, `sem`, `plain_ms` (short plain Malay for the hearing layout), `pictograms` (names separated by `;`), `added_by`, `verified_by` (empty = not yet verified).
+Templates use `{dose}`, `{unit}`, `{tpd}` (times per day) and `{x}`.
+
+To publish: merge exported additions into the CSV, commit, then tag a release (`git tag v0.2.0 && git push --tags`). GitHub Actions runs the tests, builds the Windows app, and attaches `labelmod-portable.zip` and `labelmod-data.zip`. Releases must be public for the app to download them (see `UPDATE_REPO` in `src/labelmod/updates.py`).
+
+## For developers
+
+    python -m venv .venv
+    .venv/bin/pip install -e ".[dev]"
+    QT_QPA_PLATFORM=offscreen .venv/bin/pytest
+    python -m labelmod.devpreview tests/fixtures/sample-3-meds.pdf --out out/   # PNGs of every layout (fake data only)
+    pyinstaller build/labelmod.spec --noconfirm --distpath dist --workpath build/out
+
+Fonts: Noto Sans, Noto Sans Tamil, Noto Sans CJK (SIL Open Font License, see `src/labelmod/fonts/`).

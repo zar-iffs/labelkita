@@ -4,9 +4,9 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from . import __version__  # noqa: F401
-from .paths import user_dir
-from .phrases import MASTER_PATH, PhraseTable
+from labelmod import __version__  # noqa: F401
+from labelmod.paths import user_dir
+from labelmod.phrases import MASTER_PATH, PhraseTable
 
 
 def master_table_path() -> Path:
@@ -16,7 +16,7 @@ def master_table_path() -> Path:
 
 
 def build_window():
-    from .gui.main_window import MainWindow
+    from labelmod.gui.main_window import MainWindow
     home = user_dir()
     table = PhraseTable.load(master_table_path(), home / "local_phrases.csv")
     w = MainWindow(table, home / "settings.json")
