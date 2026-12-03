@@ -8,8 +8,10 @@ import re
 
 from .model import InstructionSlots
 
+# "<verb> <dose> <unit> [<n> kali sehari][, <rest>]", e.g. "Suntik 1 unit 2 kali sehari"
 _FIRST = re.compile(
-    r"^Ambil (?P<dose>\d+ \d+/\d+|[\d½¼¾.\/]+) (?P<unit>[^\d\s½¼¾.\/]\S*)(?: (?P<tpd>\d+) kali sehari)?(?: (?P<rest>.+))?$")
+    r"^(?P<verb>[A-Za-z]+) (?P<dose>\d+ \d+/\d+|[\d½¼¾.\/]+) (?P<unit>[^\d\s½¼¾.\/,][^\s,]*)"
+    r"(?: (?P<tpd>\d+) kali sehari)?(?:,? (?P<rest>.+))?$", re.IGNORECASE)
 
 
 def _clean(s: str) -> str:
@@ -24,4 +26,4 @@ def parse_instruction(lines: list[str]) -> InstructionSlots:
     if not m:
         return InstructionSlots("", "", None, cleaned)
     phrases = ([m["rest"]] if m["rest"] else []) + cleaned[1:]
-    return InstructionSlots(m["dose"], m["unit"], m["tpd"], phrases)
+    return InstructionSlots(m["dose"], m["unit"], m["tpd"], phrases, verb=m["verb"])

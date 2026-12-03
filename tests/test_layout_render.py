@@ -179,8 +179,8 @@ def test_drawn_text_needs_no_more_room_than_measured(qapp, labels, table, dpi, l
 def test_long_dose_line_breaks_at_the_comma_not_inside_a_number(qapp, labels, table):
     c = content(labels, table, Language.CHINESE, Layout.LOW_VISION)[1]
     dose = [t for t in layout_label(c, LabelSize.STANDARD_90x60).texts if t.role == "dose"][0]
-    assert dose.text in ("每次1粒，每天2次", "每次1粒，\n每天2次")
-    assert dose.text.replace("\n", "") == "每次1粒，每天2次"
+    assert dose.text.replace("\n", "") == "服用：每次1粒，每天2次"
+    assert all(not part[-1].isdigit() for part in dose.text.split("\n")[:-1])  # never "2" then "次"
 
 
 def test_numbers_stay_with_their_word_in_tamil(qapp, labels, table):

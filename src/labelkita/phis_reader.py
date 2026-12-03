@@ -1,20 +1,51 @@
-"""Read PhIS label PDFs (one label per page) into PhisLabel objects.
+"""Read PhIS drug label PDFs (one label per page) into PhisLabel objects.
 
-Fields are found by their printed labels ("Nama:", "Kuantiti:" ...), not by
-coordinates, so small layout shifts don't break reading. If any field is
-missing the whole read fails with the page and field named: a partial label
-must never be printed.
+The PhIS label prints no field names, so each line is recognised by its font
+(size and weight) and its order on the label:
+
+    bold 7     clinic name and phone
+    bold 10    patient name, then the drug name (may wrap)
+    regular 7  reference number + clinic | IC, later: period | quantity | price
+    bold 8     dose line ("Ambil 1 biji 2 kali sehari")
+    bold 9     route ("Dibawah Kulit", or "-")
+    regular 8  how to use (just under the route), then notes (may wrap)
+    bold 7     indication (or "-")
+    bold 6     warning | print date and time
+
+Every line must be placed. Any line the reader does not recognise stops the
+read with the page and the line named, so nothing on the PhIS label is ever
+silently dropped and a partial label is never printed.
 """
 from __future__ import annotations
 
-import re
+from dataclasses import dataclass
 from pathlib import Path
 
 import pdfplumber
 
 from .model import PhisLabel, ReadError
 
-_LINE_TOLERANCE = 2.0  # points; words whose tops differ less than this share a line
+_LINE_TOLERANCE = 2.0   # points; words whose tops differ less than this share a line
+_COLUMN_GAP = 12.0      # points; a wider gap between words starts a new column
+_HOW_TO_USE_BAND = 19.0  # points below the route line where the how-to-use line sits; notes start lower
+
+NONE_MARK = "-"
+
+
+@dataclass
+class _Row:
+    top: float
+    size: int
+    bold: bool
+    columns: list[str]
+
+    @property
+    def text(self) -> str:
+        return " | ".join(self.columns)
+
+    @property
+    def kind(self) -> tuple[int, bool]:
+        return self.size, self.bold
 
 
 def read_phis_pdf(path: Path) -> list[PhisLabel]:
@@ -26,109 +57,127 @@ def read_phis_pdf(path: Path) -> list[PhisLabel]:
         return [_read_page(i, page) for i, page in enumerate(pdf.pages, start=1)]
 
 
-def _lines(page) -> list[tuple[list[dict], str]]:
-    words = sorted(page.extract_words(extra_attrs=["fontname"], keep_blank_chars=False),
+def _rows(page) -> list[_Row]:
+    words = sorted(page.extract_words(extra_attrs=["fontname", "size"], keep_blank_chars=False),
                    key=lambda w: (round(w["top"]), w["x0"]))
-    lines: list[list[dict]] = []
+    groups: list[list[dict]] = []
     for w in words:
-        if lines and abs(lines[-1][0]["top"] - w["top"]) < _LINE_TOLERANCE:
-            lines[-1].append(w)
+        if groups and abs(groups[-1][0]["top"] - w["top"]) < _LINE_TOLERANCE:
+            groups[-1].append(w)
         else:
-            lines.append([w])
-    out = []
-    for ws in lines:
+            groups.append([w])
+    rows = []
+    for ws in groups:
         ws.sort(key=lambda w: w["x0"])
-        out.append((ws, " ".join(w["text"] for w in ws)))
-    return out
+        cols: list[list[dict]] = [[ws[0]]]
+        for a, b in zip(ws, ws[1:]):
+            if b["x0"] - a["x1"] > _COLUMN_GAP:
+                cols.append([b])
+            else:
+                cols[-1].append(b)
+        rows.append(_Row(top=ws[0]["top"], size=round(ws[0]["size"]), bold="Bold" in ws[0]["fontname"],
+                         columns=[" ".join(w["text"] for w in c) for c in cols]))
+    return rows
 
 
-def _field(page_no: int, texts: list[str], label: str, *, stop: str | None = None) -> str:
-    for t in texts:
-        m = re.search(re.escape(label) + r"\s*(.*)", t)
-        if m:
-            value = m.group(1)
-            if stop and stop in value:
-                value = value.split(stop)[0]
-            value = value.strip()
-            if value:
-                return value
-    raise ReadError(f"page {page_no}: could not find '{label.strip()}' on the label")
+_FACILITY = (7, True)
+_NAME_OR_DRUG = (10, True)
+_SMALL = (7, False)
+_DOSE = (8, True)
+_ROUTE = (9, True)
+_TEXT = (8, False)
+_INDICATION = (7, True)
+_WARNING = (6, True)
+
+
+def _blank_if_none(s: str) -> str:
+    return "" if s.strip() == NONE_MARK else s.strip()
 
 
 def _read_page(page_no: int, page) -> PhisLabel:
-    """Every line on the page must belong to a field. Any line we can't place stops the read,
-    so nothing printed on the PhIS label is ever silently dropped."""
-    lines = _lines(page)
-    if not lines:
+    rows = _rows(page)
+    if not rows:
         raise ReadError(f"page {page_no}: no readable text (is this a scanned image?)")
-    texts = [t for _, t in lines]
-    if len(texts) < 3:
+    if len(rows) < 5:
         raise ReadError(f"page {page_no}: too little text to be a PhIS label")
+    i = 0
 
-    def find(pred, what: str, start: int = 0) -> int:
-        for i in range(start, len(texts)):
-            if pred(texts[i]):
-                return i
-        raise ReadError(f"page {page_no}: could not find '{what}' on the label")
-
-    def unexpected(i: int):
-        return ReadError(f"page {page_no}: unexpected line '{texts[i]}'. The label layout isn't recognised, "
+    def unexpected(r: _Row) -> ReadError:
+        return ReadError(f"page {page_no}: unexpected line '{r.text}'. The label layout isn't recognised, "
                          "so it won't be converted.")
 
-    patient = _field(page_no, texts, "Nama:")
-    ic = _field(page_no, texts, "No. KP:", stop="RN:")
-    rn = _field(page_no, texts, "RN:")
-    quantity = _field(page_no, texts, "Kuantiti:", stop="Tarikh:")
-    date = _field(page_no, texts, "Tarikh:")
-    prepared_by = _field(page_no, texts, "Disediakan oleh:")
-
-    i_nama = find(lambda t: t.startswith("Nama:"), "Nama")
-    if i_nama < 2:
-        raise ReadError(f"page {page_no}: could not find the clinic name and address above 'Nama'")
-    i_ic = i_nama + 1
-    while i_ic + 1 < len(texts) and ("No. KP:" in texts[i_ic + 1] or texts[i_ic + 1].startswith("RN:")):
-        i_ic += 1
-    if not ("No. KP:" in texts[i_ic] or "RN:" in texts[i_ic]):
-        raise unexpected(i_ic)
-    i_ambil = next((i for i in range(i_ic + 1, len(texts)) if texts[i].startswith("Ambil")), None)
-    if i_ambil is None:
-        raise ReadError(f"page {page_no}: could not find the instruction (a line starting 'Ambil')")
-    i_untuk = find(lambda t: t.startswith("Untuk "), "Untuk", i_ambil)
-    i_kuant = find(lambda t: "Kuantiti:" in t, "Kuantiti", i_untuk)
-
-    drug_lines = texts[i_ic + 1:i_ambil]
-    if not drug_lines:
-        raise ReadError(f"page {page_no}: could not find the drug name")
-    instruction_lines = texts[i_ambil:i_untuk]
-    # an indication may wrap onto more lines; keep all of them
-    indication = " ".join([texts[i_untuk][len("Untuk "):].strip(), *texts[i_untuk + 1:i_kuant]]).strip()
-
-    i = i_kuant + 1
-    if i < len(texts) and texts[i].startswith("Tarikh:"):
+    def take(kind, what: str, *, cols: int | None = None) -> _Row:
+        nonlocal i
+        if i >= len(rows):
+            raise ReadError(f"page {page_no}: could not find the {what} on the label")
+        r = rows[i]
+        if r.kind != kind:
+            raise ReadError(f"page {page_no}: could not find the {what} on the label "
+                            f"(found '{r.text}' instead)")
+        if cols is not None and len(r.columns) != cols:
+            raise unexpected(r)
         i += 1
-    if i >= len(texts) or not texts[i].startswith("Disediakan oleh:"):
-        raise unexpected(min(i, len(texts) - 1)) if i < len(texts) else ReadError(
-            f"page {page_no}: could not find 'Disediakan oleh' on the label")
-    i += 1
-    if i >= len(texts) or not texts[i].startswith("JAUHKAN"):
-        raise unexpected(i) if i < len(texts) else ReadError(
-            f"page {page_no}: could not find the warning line (JAUHKAN ...)")
-    warning = texts[i]
-    if i + 1 < len(texts):
-        raise unexpected(i + 1)
+        return r
+
+    def take_more(kind, *, cols: int = 1) -> list[_Row]:
+        nonlocal i
+        out = []
+        while i < len(rows) and rows[i].kind == kind:
+            if len(rows[i].columns) != cols:
+                raise unexpected(rows[i])
+            out.append(rows[i]); i += 1
+        return out
+
+    facility = take(_FACILITY, "clinic name", cols=1).columns[0]
+    patient = take(_NAME_OR_DRUG, "patient name", cols=1).columns[0]
+
+    ids = take(_SMALL, "reference number and IC", cols=2)
+    ref_and_clinic = ids.columns[0].split(" ", 1)
+    ref_no, clinic = ref_and_clinic[0], (ref_and_clinic[1] if len(ref_and_clinic) > 1 else "")
+    ic = ids.columns[1]
+
+    drug_rows = take_more(_NAME_OR_DRUG)
+    if not drug_rows:
+        raise ReadError(f"page {page_no}: could not find the drug name on the label")
+    drug = " ".join(r.columns[0] for r in drug_rows)
+
+    dose_rows = take_more(_DOSE)
+    if not dose_rows:
+        raise ReadError(f"page {page_no}: could not find the dose line (e.g. 'Ambil 1 biji ...') on the label")
+    dose_line = " ".join(r.columns[0] for r in dose_rows)
+
+    route_row = take(_ROUTE, "route line (e.g. 'Dibawah Kulit' or '-')", cols=1)
+    route = _blank_if_none(route_row.columns[0])
+
+    text_rows = take_more(_TEXT)
+    how = [r for r in text_rows if r.top - route_row.top < _HOW_TO_USE_BAND]
+    notes = [r for r in text_rows if r.top - route_row.top >= _HOW_TO_USE_BAND]
+    how_to_use = " ".join(r.columns[0] for r in how)
+    notes_text = " ".join(r.columns[0] for r in notes)
+
+    ind_rows = [take(_INDICATION, "indication line (or '-')", cols=1), *take_more(_INDICATION)]
+    indication = _blank_if_none(" ".join(r.columns[0] for r in ind_rows))
+
+    supply = take(_SMALL, "supply period and quantity")
+    if len(supply.columns) not in (2, 3):
+        raise unexpected(supply)
+    period, quantity = supply.columns[0], supply.columns[1]
+    price = supply.columns[2] if len(supply.columns) == 3 else ""
+    if price and not price.startswith("RM"):
+        raise unexpected(supply)
+
+    footer = take(_WARNING, "warning line (UBAT TERKAWAL ...)")
+    if len(footer.columns) not in (1, 2):
+        raise unexpected(footer)
+    warning = footer.columns[0]
+    printed_at = footer.columns[1] if len(footer.columns) == 2 else ""
+
+    if i < len(rows):
+        raise unexpected(rows[i])
 
     return PhisLabel(
-        page=page_no,
-        facility_name=texts[0],
-        facility_address=" ".join(texts[1:i_nama]),
-        patient_name=patient,
-        ic_number=ic,
-        rn=rn,
-        drug=" ".join(drug_lines),
-        instruction_lines=instruction_lines,
-        indication=indication,
-        quantity=quantity,
-        date=date,
-        prepared_by=prepared_by,
-        warning=warning,
+        page=page_no, facility=facility, patient_name=patient, ref_no=ref_no, clinic=clinic,
+        ic_number=ic, drug=drug, dose_line=dose_line, route=route, how_to_use=how_to_use,
+        notes=notes_text, indication=indication, period=period, quantity=quantity, price=price,
+        warning=warning, printed_at=printed_at,
     )

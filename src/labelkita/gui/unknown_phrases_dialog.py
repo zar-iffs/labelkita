@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QGridLayo
 from ..model import Language, PhraseEntry
 from ..phrases import PhraseTable, template_problem
 
-KIND_NAMES = {"unit": "Unit", "phrase": "Instruction", "indication": "Indication", "warning": "Warning",
+KIND_NAMES = {"unit": "Unit", "phrase": "Instruction", "verb": "Action", "route": "Where it goes", "indication": "Indication", "warning": "Warning",
               "template": "Sentence pattern"}
 LANG_NAMES = {Language.CHINESE: "Chinese", Language.TAMIL: "Tamil", Language.SEMAI: "Semai",
               Language.MALAY: "Malay"}

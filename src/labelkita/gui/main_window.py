@@ -498,7 +498,7 @@ class MainWindow(QMainWindow):
     def _contains_patient_details(self, text: str) -> bool:
         t = " ".join(text.split()).casefold()
         for lab in self._labels:
-            for v in (lab.patient_name, lab.ic_number, lab.rn):
+            for v in (lab.patient_name, lab.ic_number, lab.ref_no):
                 v = " ".join(v.split()).casefold()
                 if v and v in t:
                     return True

@@ -10,6 +10,7 @@ out/
 # Never commit patient data or a pharmacist's local files
 *.pdf
 !tests/fixtures/sample-3-meds.pdf
+!tests/fixtures/phis-real-anon-5-meds.pdf
 local_phrases.csv
 settings.json
 contrib/

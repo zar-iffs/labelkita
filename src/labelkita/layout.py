@@ -60,16 +60,21 @@ _SMALL = {
     "quantity_date": Style(5.5, 4.5),
     "prepared_by": Style(5, 4),
     "instruction_ms": Style(5.5, 4.5),
+    "notes_ms": Style(5, 4),
+    "printed": Style(5, 4),
     "warning": Style(5.5, 4.5, bold=True, center=True),
 }
 # "dose" is the line with the numbers (e.g. 1 tablet, 2 times a day): always the biggest text.
 STYLES: dict[Layout, dict[str, Style]] = {
     Layout.STANDARD: {**_SMALL, "drug": Style(8.5, 6, bold=True), "dose": Style(12, 8, bold=True),
-                      "instruction": Style(10, 7, bold=True), "indication": Style(7, 5.5)},
-    Layout.HEARING: {**_SMALL, "drug": Style(9, 7, bold=True), "dose": Style(15, 10, bold=True),
-                     "instruction": Style(12, 8.5, bold=True), "indication": Style(8, 6)},
+                      "instruction": Style(10, 7, bold=True), "notes": Style(7, 5),
+                      "indication": Style(7, 5.5)},
+    Layout.HEARING: {**_SMALL, "drug": Style(9, 7, bold=True), "dose": Style(15, 9, bold=True),
+                     "instruction": Style(12, 7.5, bold=True), "notes": Style(8, 5.5),
+                     "indication": Style(8, 6)},
     Layout.LOW_VISION: {**_SMALL, "patient": Style(7, 5.5), "drug": Style(16, 12, bold=True),
                         "dose": Style(24, 12, bold=True), "instruction": Style(20, 12, bold=True),
+                        "notes": Style(12, 7, bold=True),
                         "indication": Style(14, 12, bold=True), "warning": Style(7, 5, bold=True, center=True)},
 }
 # Low vision label 2 is about how to take the medicine; the drug name is already big on label 1.
@@ -157,7 +162,7 @@ def _height_mm(text: str, pt: float, bold: bool, width_mm: float) -> float:
     return r.height() / px
 
 
-_BREAKABLE_ROLES = {"dose", "instruction"}
+_BREAKABLE_ROLES = {"dose", "instruction", "notes"}
 
 
 def _width_mm(text: str, pt: float, bold: bool) -> float:

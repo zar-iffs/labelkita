@@ -36,7 +36,7 @@ def test_unknown_semai_phrase_opens_dialog_and_filling_it_enables_print(win):
     assert not win.print_button.isEnabled()
     d = win.unknown_dialog
     assert d is not None and d.isVisible()
-    assert sorted(k for _, k in d.items()) == ["gastrik", "pada waktu malam"]
+    assert sorted(k for _, k in d.items()) == ["Gastrik", "pada waktu malam"]
     assert not d.ok_button.isEnabled()
     for i in range(len(d.items())):
         d.set_translation(i, f"sem-{i}")
@@ -134,7 +134,7 @@ def test_dialog_refuses_template_without_placeholders(win, tmp_path):        # r
 def test_unknown_wording_with_patient_details_is_not_saved(win, tmp_path, make_pdf):   # review #6
     from dataclasses import replace
     win.open_pdf(FIX / "sample-3-meds.pdf")
-    win._labels = [replace(win._labels[0], instruction_lines=["Sapu pada kaki ALI BIN CONTOH"])]
+    win._labels = [replace(win._labels[0], dose_line="Sapu pada kaki ALI BIN CONTOH")]
     win.set_choice(Language.CHINESE, Layout.STANDARD)
     d = win.unknown_dialog
     d.set_translation(0, "x"); d.name_edit.setText("A")
@@ -268,7 +268,7 @@ def test_print_only_ticked_labels(win, monkeypatch, tmp_path):
     with pdfplumber.open(out) as p:
         assert len(p.pages) == 2
         text = " ".join(pg.extract_text() for pg in p.pages)
-    assert "SIMVASTATIN" not in text and "METFORMIN" in text and "OMEPRAZOLE" in text
+    assert "Simvastatin" not in text and "Metformin" in text and "Omeprazole" in text
 
 
 def test_nothing_ticked_disables_print(win):

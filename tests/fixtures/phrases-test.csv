@@ -10,3 +10,7 @@ indication,kencing manis,糖尿病,TA-diabetes,SEM-diabetes,kencing manis,,test,
 indication,kolesterol,胆固醇,TA-cholesterol,SEM-cholesterol,kolesterol,,test,tester
 indication,gastrik,胃病,TA-gastric,,gastrik,,test,tester
 warning,JAUHKAN DARIPADA KANAK-KANAK,请放在儿童接触不到的地方,TA-keep away,SEM-keep away,Jauhkan daripada kanak-kanak,,test,tester
+verb,Ambil,服用,TA-take,SEM-take,Ambil,,test,tester
+warning,UBAT TERKAWAL JAUHI DARIPADA KANAK-KANAK,管制药物，请放在儿童接触不到的地方,TA-controlled keep away,SEM-keep away,Jauhkan daripada kanak-kanak,,test,tester
+phrase,Sila ambil ubat SELEPAS makan,饭后服用,TA-after food,SEM-after food,lepas makan,after_food,test,tester
+unit,kapsul,粒胶囊,TA-capsule,SEM-capsule,kapsul,,test,tester

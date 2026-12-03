@@ -28,8 +28,10 @@ class _Status(QLabel):
 
 
 class ContributeDialog(QDialog):
-    KINDS = [("phrase", "Instruction (e.g. selepas makan)"), ("indication", "What it's for (e.g. darah tinggi)"),
-             ("unit", "Unit (e.g. biji, ml)"), ("warning", "Warning")]
+    KINDS = [("phrase", "Instruction or note (e.g. Sila ambil ubat SELEPAS makan)"),
+             ("indication", "What it's for (e.g. Kencing manis)"), ("route", "Where it goes (e.g. Dibawah Kulit)"),
+             ("verb", "Action (e.g. Ambil, Suntik, Titis)"), ("unit", "Unit (e.g. biji, supp)"),
+             ("warning", "Warning")]
 
     def __init__(self, table: PhraseTable, parent=None):
         super().__init__(parent)
