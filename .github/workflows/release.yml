@@ -1,7 +1,10 @@
 name: release
+# Runs when a tag v* is pushed, or when a release is published on GitHub (Releases > Draft a new release).
 on:
   push:
     tags: ["v*"]
+  release:
+    types: [published]
 permissions:
   contents: write
 jobs:
@@ -29,6 +32,7 @@ jobs:
           # a tag with a dash (v0.1.0-beta.1) is a test build: marked pre-release, so
           # "Check for updates" (which reads the latest full release) ignores it
           prerelease: ${{ contains(github.ref_name, '-') }}
+          tag_name: ${{ github.ref_name }}
           body: |
             Download labelkita-portable.zip, unzip it anywhere and run LabelKita.exe. No installer needed.
           files: |
