@@ -38,7 +38,7 @@ def main() -> int:
     from labelkita.gui.logo import logo_icon
     app.setWindowIcon(logo_icon())
     w = build_window()
-    w.show()
+    w.show_fitted()
     if len(sys.argv) > 1 and sys.argv[1].lower().endswith(".pdf"):
         w.open_pdf(Path(sys.argv[1]))
     return app.exec()

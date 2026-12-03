@@ -104,7 +104,7 @@ QLabel#Status[kind="warn"] {{ background: {WARN_BG}; color: {WARN}; }}
 QLabel#Banner {{ background: {WARN_BG}; color: {WARN}; border: 1px solid {WARN_BORDER};
                 border-radius: 12px; padding: 9px 12px; font-size: 12px; }}
 
-QScrollArea#PreviewScroll, QWidget#PreviewHost {{ background: transparent; border: none; }}
+QScrollArea#PreviewScroll, QWidget#PreviewHost, QScrollArea#SideScroll, QWidget#SideHost {{ background: transparent; border: none; }}
 QLabel#PreviewTitle {{ font-size: 15px; font-weight: 700; }}
 QLabel#PreviewMeta {{ color: {MUTED}; font-size: 13px; font-weight: 600; }}
 QLabel#Empty {{ color: {MUTED}; font-size: 14px; }}

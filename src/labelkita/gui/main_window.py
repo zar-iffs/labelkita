@@ -30,7 +30,12 @@ LAYOUTS = [(Layout.STANDARD, "Standard", "Same label, translated"),
            (Layout.LOW_VISION, "Low vision", "Large print, 2 labels per medicine"),
            (Layout.HEARING, "Hearing impaired", "Pictures and short wording")]
 SIZES = [(LabelSize.STANDARD_90x60, "9 × 6 cm", ""), (LabelSize.FISICIEN_80x60, "8 × 6 cm FiSiCien", "")]
-PREVIEW_DPI = 115  # about real size on a typical screen
+PREVIEW_RENDER_DPI = 300  # previews are drawn sharp once, then scaled to fit the window
+PREVIEW_MIN_W, PREVIEW_MAX_W = 260, 420  # card width range in screen points
+SIDEBAR_WIDTH = 350
+PREFERRED_W, PREFERRED_H = 1320, 860
+MIN_W, MIN_H = 860, 560
+SMALL_SCREEN_W, SMALL_SCREEN_H = 1280, 760  # below this (after scaling) the window opens maximised
 EMPTY_TEXT = "Drop one PhIS label PDF to start."
 
 
@@ -207,8 +212,17 @@ class MainWindow(QMainWindow):
         outer.addLayout(body, 1)
 
         # left: steps
-        side = _glass(); side.setFixedWidth(370)
-        sv = QVBoxLayout(side); sv.setContentsMargins(20, 16, 20, 18); sv.setSpacing(8)
+        side = _glass(); side.setFixedWidth(SIDEBAR_WIDTH)
+        side_v = QVBoxLayout(side); side_v.setContentsMargins(0, 0, 0, 0); side_v.setSpacing(0)
+        steps = QWidget(); steps.setObjectName("SideHost")
+        sv = QVBoxLayout(steps); sv.setContentsMargins(20, 16, 20, 8); sv.setSpacing(8)
+        self._side_scroll = QScrollArea(); self._side_scroll.setObjectName("SideScroll")
+        self._side_scroll.setWidgetResizable(True); self._side_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._side_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._side_scroll.setWidget(steps)
+        side_v.addWidget(self._side_scroll, 1)
+        bottom = QVBoxLayout(); bottom.setContentsMargins(20, 6, 20, 18); bottom.setSpacing(8)
+        side_v.addLayout(bottom)
         sv.addWidget(_step("1", "Drop the PhIS label"))
         self.drop_zone = DropZone()
         self.drop_zone.clicked.connect(self._choose_pdf)
@@ -233,12 +247,12 @@ class MainWindow(QMainWindow):
         sv.addWidget(self.size_box)
         sv.addStretch()
         self.message = QLabel(EMPTY_TEXT); self.message.setObjectName("Status"); self.message.setWordWrap(True)
-        sv.addWidget(self.message)
+        bottom.addWidget(self.message)
         self.print_button = QPushButton("  Print labels"); self.print_button.setObjectName("Primary")
         self.print_button.setIcon(icon("print", "#FFFFFF", 22)); self.print_button.setIconSize(QSize(22, 22))
         self.print_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.print_button.clicked.connect(self.print_labels)
-        sv.addWidget(self.print_button)
+        bottom.addWidget(self.print_button)
         body.addWidget(side)
 
         self.lang_box.currentIndexChanged.connect(self.rebuild)
@@ -282,8 +296,31 @@ class MainWindow(QMainWindow):
         body.addWidget(area, 1)
 
         self.print_button.setEnabled(False)
-        self.resize(1320, 860)
-        self.setMinimumSize(QSize(1040, 720))
+        self.setMinimumSize(QSize(MIN_W, MIN_H))
+        self.resize(PREFERRED_W, PREFERRED_H)
+
+    def fit_to_screen(self) -> bool:
+        """Size the window to the screen it opens on (after Windows display scaling).
+        Returns True when the screen is small and the window should open maximised."""
+        screen = self.screen() or QApplication.primaryScreen()
+        if screen is None:
+            return False
+        avail = screen.availableGeometry()
+        if avail.width() < SMALL_SCREEN_W or avail.height() < SMALL_SCREEN_H:
+            return True
+        w = min(PREFERRED_W, avail.width() - 48)
+        h = min(PREFERRED_H, avail.height() - 48)
+        self.resize(w, h)
+        frame = self.frameGeometry()
+        frame.moveCenter(avail.center())
+        self.move(frame.topLeft())
+        return False
+
+    def show_fitted(self) -> None:
+        if self.fit_to_screen():
+            self.showMaximized()
+        else:
+            self.show()
 
     # status line
     def _status(self, text: str, kind: str = "") -> None:
@@ -441,18 +478,31 @@ class MainWindow(QMainWindow):
             self.print_button.setText(f"  Print {n} of {total} labels")
         self.print_button.setEnabled(n > 0)
 
+    def _preview_width(self) -> tuple[int, int]:
+        """(columns, card width): two columns whenever the window is wide enough, cards scaled to fit."""
+        sp = self._preview_layout.spacing()
+        avail = self._scroll.viewport().width() - 12
+        two = (avail - sp) // 2
+        if two >= PREVIEW_MIN_W:
+            return 2, min(PREVIEW_MAX_W, two)
+        return 1, max(160, min(PREVIEW_MAX_W, avail))
+
     def _reflow(self) -> None:
         cards = getattr(self, "_cards", [])
         if not cards:
             return
-        w = cards[0].sizeHint().width() + self._preview_layout.spacing()
-        avail = self._scroll.viewport().width() - 8 + self._preview_layout.spacing()
-        cols = max(1, min(2, avail // max(1, w)))
-        if cols == getattr(self, "_cols", None) and self._preview_layout.count() == len(cards):
+        cols, width = self._preview_width()
+        if (cols, width) == getattr(self, "_cols", None) and self._preview_layout.count() == len(cards):
             return
-        self._cols = cols
+        self._cols = (cols, width)
+        dpr = self.devicePixelRatioF()
         for c in cards:
             self._preview_layout.removeWidget(c)
+            lbl, base = c.preview_label, c.preview_image
+            pm = QPixmap.fromImage(base.scaledToWidth(round(width * dpr), Qt.TransformationMode.SmoothTransformation))
+            pm.setDevicePixelRatio(dpr)
+            lbl.setPixmap(pm)
+            lbl.setFixedSize(round(pm.width() / dpr), round(pm.height() / dpr))
         for i, c in enumerate(cards):
             self._preview_layout.addWidget(c, i // cols, i % cols)
 
@@ -474,9 +524,14 @@ class MainWindow(QMainWindow):
         self.tick_boxes.append(tick)
         v.addWidget(tick)
         lbl = QLabel()
-        pm = QPixmap.fromImage(render_preview(placed, PREVIEW_DPI))
+        base = render_preview(placed, PREVIEW_RENDER_DPI)
+        dpr = self.devicePixelRatioF()
+        width = self._preview_width()[1]
+        pm = QPixmap.fromImage(base.scaledToWidth(round(width * dpr), Qt.TransformationMode.SmoothTransformation))
+        pm.setDevicePixelRatio(dpr)
         lbl.setPixmap(pm)
-        lbl.setFixedSize(pm.size())
+        lbl.setFixedSize(round(pm.width() / dpr), round(pm.height() / dpr))
+        card.preview_label, card.preview_image = lbl, base
         lbl.setStyleSheet("background:white; border-radius: 4px;")
         shadow = QGraphicsDropShadowEffect(lbl)
         shadow.setBlurRadius(28); shadow.setOffset(0, 6); shadow.setColor(QColor(*map(int, theme.colors()["CARD_SHADOW"].split(","))))

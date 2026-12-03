@@ -324,3 +324,31 @@ def test_every_skin_fills_every_colour():
     for name in theme.SKINS:
         css = theme.stylesheet(name)
         assert "{" in css and "CHECK_ICON" not in css
+
+
+def test_small_screen_opens_maximised(win, monkeypatch):
+    from PySide6.QtCore import QRect
+    from labelkita.gui import main_window as mw
+    monkeypatch.setattr(mw.MainWindow, "screen", lambda self: type("S", (), {"availableGeometry": lambda s: QRect(0, 0, 1280, 680)})())
+    assert win.fit_to_screen() is True
+
+
+def test_large_screen_window_fits_inside_it(win, monkeypatch):
+    from PySide6.QtCore import QRect
+    from labelkita.gui import main_window as mw
+    monkeypatch.setattr(mw.MainWindow, "screen", lambda self: type("S", (), {"availableGeometry": lambda s: QRect(0, 0, 1536, 824)})())
+    assert win.fit_to_screen() is False
+    assert win.width() <= 1536 - 48 and win.height() <= 824 - 48
+
+
+@pytest.mark.parametrize("size", [(860, 560), (1280, 680), (1536, 824)])
+def test_print_button_stays_visible_and_previews_fit(win, qtbot, size):
+    win.open_pdf(FIX / "sample-3-meds.pdf")
+    win.set_choice(Language.CHINESE, Layout.LOW_VISION)
+    win.resize(*size); win.show(); qtbot.wait(50)
+    btn = win.print_button
+    bottom = btn.mapTo(win, btn.rect().bottomLeft()).y()
+    assert btn.isVisible() and bottom <= win.height()
+    vw = win._scroll.viewport().width()
+    for c in win._cards:
+        assert c.preview_label.width() <= vw
