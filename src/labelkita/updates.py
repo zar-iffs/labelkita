@@ -10,6 +10,7 @@ import io
 import json
 import shutil
 import tempfile
+import re
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -22,7 +23,8 @@ from .phrases import template_problem
 # without signing in (a public repo, or a public repo just for releases).
 UPDATE_REPO = "zar-iffs/labelkita"
 RELEASES_URL = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
-DATA_ASSET, APP_ASSET = "labelkita-data.zip", "labelkita-portable.zip"
+DATA_ASSET = "labelkita-data.zip"
+APP_ASSET = re.compile(r"^labelkita-[0-9][^/]*-windows\.zip$")  # e.g. labelkita-0.2.0-windows.zip
 REQUIRED_COLUMNS = {"kind", "key", "zh", "ta", "sem", "plain_ms", "pictograms", "added_by", "verified_by"}
 
 
@@ -66,7 +68,8 @@ def check_for_update(current: str, fetch=urlopen) -> UpdateInfo | None:
     if _ver(tag) <= _ver(current):
         return None
     assets = {a.get("name"): a.get("browser_download_url") for a in rel.get("assets", [])}
-    return UpdateInfo(tag.lstrip("vV"), assets.get(DATA_ASSET), assets.get(APP_ASSET), rel.get("body") or "")
+    app = next((u for n, u in assets.items() if n and APP_ASSET.match(n)), None)
+    return UpdateInfo(tag.lstrip("vV"), assets.get(DATA_ASSET), app, rel.get("body") or "")
 
 
 def download(url: str, fetch=urlopen) -> bytes:

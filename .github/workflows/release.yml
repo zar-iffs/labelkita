@@ -1,21 +1,37 @@
+# Publishing a release on GitHub (Releases > Draft a new release, tag e.g. v0.1.0) builds the
+# portable Windows app and attaches it to that release:
+#   labelkita-<version>-windows.zip   the app (unzip, run LabelKita.exe)
+#   labelkita-data.zip                the phrase list and pictograms, for "Check for updates"
+# The tag must match the version in src/labelkita/__init__.py, so the app, the zip and the
+# release always carry the same number.
 name: release
-# Runs when a tag v* is pushed, or when a release is published on GitHub (Releases > Draft a new release).
 on:
-  push:
-    tags: ["v*"]
   release:
     types: [published]
 permissions:
   contents: write
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
+      - name: Tag matches app version
+        id: version
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.release.tag_name }}"
+          $app = python -c "import labelkita; print(labelkita.__version__)"
+          if ($tag.TrimStart('v') -ne $app) {
+            Write-Output "::error::Release tag $tag does not match the app version $app in src/labelkita/__init__.py"
+            exit 1
+          }
+          "version=$app" >> $env:GITHUB_OUTPUT
       - name: Tests
         env:
           QT_QPA_PLATFORM: offscreen
@@ -25,16 +41,11 @@ jobs:
       - name: Zip
         shell: pwsh
         run: |
-          Compress-Archive -Path dist/LabelKita -DestinationPath dist/labelkita-portable.zip
+          Compress-Archive -Path dist/LabelKita -DestinationPath "dist/labelkita-${{ steps.version.outputs.version }}-windows.zip"
           python scripts/make_data_zip.py dist/labelkita-data.zip
       - uses: softprops/action-gh-release@v2
         with:
-          # a tag with a dash (v0.1.0-beta.1) is a test build: marked pre-release, so
-          # "Check for updates" (which reads the latest full release) ignores it
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          tag_name: ${{ github.ref_name }}
-          body: |
-            Download labelkita-portable.zip, unzip it anywhere and run LabelKita.exe. No installer needed.
+          tag_name: ${{ github.event.release.tag_name }}
           files: |
-            dist/labelkita-portable.zip
+            dist/labelkita-${{ steps.version.outputs.version }}-windows.zip
             dist/labelkita-data.zip

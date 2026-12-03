@@ -20,7 +20,7 @@ class FakeResp(io.BytesIO):
 def release(tag="v0.2.0"):
     return {"tag_name": tag, "body": "New phrases", "assets": [
         {"name": "labelkita-data.zip", "browser_download_url": "https://example.invalid/data.zip"},
-        {"name": "labelkita-portable.zip", "browser_download_url": "https://example.invalid/app.zip"}]}
+        {"name": "labelkita-0.2.0-windows.zip", "browser_download_url": "https://example.invalid/app.zip"}]}
 
 
 def test_newer_release_is_reported():
@@ -145,3 +145,10 @@ def test_update_with_broken_template_is_rejected(tmp_path):                 # re
     with pytest.raises(UpdateError, match="dose_line"):
         apply_data_update(data_zip(HEADER + "template,dose_line,每次{dose}{unit},,,,,x,v\n"), data_dir)
     assert "OLD" in (data_dir / "phrases.csv").read_text(encoding="utf-8")
+
+
+def test_app_zip_is_found_by_its_versioned_name():
+    from labelkita.updates import APP_ASSET
+    assert APP_ASSET.match("labelkita-0.1.0-windows.zip")
+    assert APP_ASSET.match("labelkita-1.2.3-beta.1-windows.zip")
+    assert not APP_ASSET.match("labelkita-data.zip")
