@@ -26,6 +26,11 @@ jobs:
           python scripts/make_data_zip.py dist/labelkita-data.zip
       - uses: softprops/action-gh-release@v2
         with:
+          # a tag with a dash (v0.1.0-beta.1) is a test build: marked pre-release, so
+          # "Check for updates" (which reads the latest full release) ignores it
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          body: |
+            Download labelkita-portable.zip, unzip it anywhere and run LabelKita.exe. No installer needed.
           files: |
             dist/labelkita-portable.zip
             dist/labelkita-data.zip
