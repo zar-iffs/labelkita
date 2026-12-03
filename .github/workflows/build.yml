@@ -1,0 +1,36 @@
+# Builds the portable Windows app on every push, so a test build is always downloadable
+# from the run's "Artifacts" section (signed-in GitHub users with access to the repo).
+name: build
+on:
+  push:
+    branches: [main, "feat/**"]
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - name: Tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: pytest -q
+      - name: Build portable app
+        run: pyinstaller build/labelkita.spec --noconfirm --distpath dist --workpath build/out
+      - name: Report size
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/LabelKita -DestinationPath size-check.zip
+          $folder = (Get-ChildItem dist/LabelKita -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
+          $zip = (Get-Item size-check.zip).Length / 1MB
+          Write-Output ("::notice title=Size::App folder {0:N0} MB, zipped {1:N0} MB" -f $folder, $zip)
+          Get-ChildItem dist/LabelKita -Recurse -File | Sort-Object Length -Descending | Select-Object -First 12 |
+            ForEach-Object { Write-Output ("::notice title=Largest::{0:N1} MB {1}" -f ($_.Length / 1MB), $_.Name) }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: labelkita-portable-windows
+          path: dist/LabelKita
+          retention-days: 30

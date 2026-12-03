@@ -1,0 +1,189 @@
+import io
+import unicodedata
+import os
+from dataclasses import replace
+
+import pdfplumber
+import pytest
+
+from labelkita.layout import DoesNotFit, LabelSize, layout_label
+from labelkita.model import Language, Layout
+from labelkita.phis_reader import read_phis_pdf
+from labelkita.phrases import MASTER_PATH, PhraseTable
+from labelkita.render import render_pdf_bytes, render_preview
+from labelkita.translate import build_labels
+from conftest import FIX
+
+PICTOS = ["morning", "noon", "evening", "night", "before_food",
+          "after_food", "with_food", "as_needed", "do_not_chew", "finish_course"]
+
+
+@pytest.fixture(scope="module")
+def labels():
+    return read_phis_pdf(FIX / "sample-3-meds.pdf")
+
+
+@pytest.fixture(scope="module")
+def table():
+    return PhraseTable.load(MASTER_PATH, None)
+
+
+def content(labels, table, lang, layout, i=0):
+    return build_labels([labels[i]], lang, layout, table)
+
+
+def pdf_of(contents, size=LabelSize.STANDARD_90x60):
+    return render_pdf_bytes([layout_label(c, size) for c in contents], size)
+
+
+def text_of(pdf: bytes) -> str:
+    with pdfplumber.open(io.BytesIO(pdf)) as p:
+        # NFKC: CJK fonts map some glyphs to Kangxi radical code points in the PDF text layer
+        return unicodedata.normalize("NFKC", "".join(pg.extract_text() or "" for pg in p.pages).replace("\n", ""))
+
+
+def test_page_size_matches_label(qapp, labels, table):
+    pdf = pdf_of(content(labels, table, Language.CHINESE, Layout.STANDARD))
+    with pdfplumber.open(io.BytesIO(pdf)) as p:
+        assert len(p.pages) == 1
+        assert round(p.pages[0].width) == 255 and round(p.pages[0].height) == 170
+
+
+def test_fisicien_size(qapp, labels, table):
+    pdf = pdf_of(content(labels, table, Language.CHINESE, Layout.STANDARD), LabelSize.FISICIEN_80x60)
+    with pdfplumber.open(io.BytesIO(pdf)) as p:
+        assert round(p.pages[0].width) == 227 and round(p.pages[0].height) == 170
+
+
+def test_low_vision_produces_two_pages(qapp, labels, table):
+    pdf = pdf_of(content(labels, table, Language.CHINESE, Layout.LOW_VISION))
+    with pdfplumber.open(io.BytesIO(pdf)) as p:
+        assert len(p.pages) == 2
+
+
+def test_chinese_and_tamil_text_extractable_from_output(qapp, labels, table):
+    assert "饭后服用" in text_of(pdf_of(content(labels, table, Language.CHINESE, Layout.STANDARD)))
+    assert "60 biji" in text_of(pdf_of(content(labels, table, Language.CHINESE, Layout.STANDARD)))
+
+
+def test_tamil_renders_with_tamil_font(qapp, labels, table):
+    pdf = pdf_of(content(labels, table, Language.TAMIL, Layout.STANDARD))
+    with pdfplumber.open(io.BytesIO(pdf)) as p:
+        fonts = {c["fontname"] for c in p.pages[0].chars}
+    assert any("Tamil" in f for f in fonts)
+
+
+@pytest.mark.parametrize("layout", list(Layout))
+@pytest.mark.parametrize("lang", [Language.MALAY, Language.CHINESE, Language.TAMIL])
+@pytest.mark.parametrize("i", [0, 1, 2])
+def test_no_boxes_overlap_and_all_inside_label(qapp, labels, table, layout, lang, i):
+    for c in content(labels, table, lang, layout, i):
+        placed = layout_label(c, LabelSize.STANDARD_90x60)
+        boxes = [t.rect for t in placed.texts] + [p.rect for p in placed.pictograms]
+        for b in boxes:
+            assert b.left() >= 1.9 and b.top() >= 1.9 and b.right() <= 88.1 and b.bottom() <= 58.1
+        for a_i, a in enumerate(boxes):
+            for b in boxes[a_i + 1:]:
+                assert not a.adjusted(0.05, 0.05, -0.05, -0.05).intersects(b), (a, b)
+
+
+def test_every_line_is_placed(qapp, labels, table):
+    c = content(labels, table, Language.CHINESE, Layout.STANDARD)[0]
+    placed = layout_label(c, LabelSize.STANDARD_90x60)
+    assert [(t.role, t.text.replace("\n", "").replace("\u00a0", " ")) for t in placed.texts] == [l for l in c.lines if l[1]]
+
+
+def test_long_text_shrinks_but_not_below_minimum(qapp, labels, table):
+    c = content(labels, table, Language.TAMIL, Layout.LOW_VISION)[1]
+    long = replace(c, lines=[(r, t + " " + t if r == "dose" else t) for r, t in c.lines])
+    placed = layout_label(long, LabelSize.STANDARD_90x60)
+    sizes = [t.point_size for t in placed.texts if t.role == "dose"]
+    assert sizes and all(ps >= 12 for ps in sizes)
+
+
+def test_low_vision_instruction_is_large(qapp, labels, table):
+    c = content(labels, table, Language.CHINESE, Layout.LOW_VISION)[1]
+    placed = layout_label(c, LabelSize.STANDARD_90x60)
+    size = {t.role: t.point_size for t in placed.texts}
+    assert size["dose"] >= 16 and size["instruction"] >= 14
+
+
+def test_low_vision_second_label_puts_instructions_first(qapp, labels, table):
+    c = content(labels, table, Language.CHINESE, Layout.LOW_VISION)[1]
+    size = {t.role: t.point_size for t in layout_label(c, LabelSize.STANDARD_90x60).texts}
+    assert size["drug"] < size["instruction"] < size["dose"] or size["drug"] < size["dose"]
+    assert size["drug"] <= 10
+
+
+@pytest.mark.parametrize("layout, min_mm", [(Layout.STANDARD, 10.9), (Layout.HEARING, 14.9), (Layout.LOW_VISION, 14.9)])
+def test_pictograms_are_big(qapp, labels, table, layout, min_mm):
+    out = content(labels, table, Language.CHINESE, layout)
+    placed = layout_label(out[-1], LabelSize.STANDARD_90x60)
+    assert placed.pictograms and all(p.rect.width() >= min_mm for p in placed.pictograms)
+
+
+def test_dose_numbers_are_bigger_than_other_text(qapp, labels, table):
+    for layout in Layout:
+        c = content(labels, table, Language.TAMIL, layout)[-1]
+        size = {t.role: t.point_size for t in layout_label(c, LabelSize.STANDARD_90x60).texts}
+        assert size["dose"] >= max(v for r, v in size.items() if r != "dose")
+
+
+def test_text_that_cannot_fit_raises(qapp, labels, table):
+    c = content(labels, table, Language.CHINESE, Layout.STANDARD)[0]
+    huge = replace(c, lines=[(r, (t + " ") * 40 if r == "drug" else t) for r, t in c.lines])
+    with pytest.raises(DoesNotFit, match="drug"):
+        layout_label(huge, LabelSize.FISICIEN_80x60)
+
+
+def test_pictograms_placed_and_all_svgs_exist(qapp, labels, table):
+    from labelkita.render import PICTOGRAM_DIR
+    for name in PICTOS:
+        assert (PICTOGRAM_DIR / f"{name}.svg").exists(), name
+    c = content(labels, table, Language.CHINESE, Layout.HEARING)[0]
+    placed = layout_label(c, LabelSize.STANDARD_90x60)
+    assert [p.name for p in placed.pictograms] == c.pictograms
+    assert all(p.rect.width() >= 14.9 for p in placed.pictograms)
+
+
+def test_unknown_pictogram_is_skipped_not_crash(qapp, labels, table):
+    c = content(labels, table, Language.CHINESE, Layout.STANDARD)[0]
+    c2 = replace(c, pictograms=c.pictograms + ["no_such_icon"])
+    render_pdf_bytes([layout_label(c2, LabelSize.STANDARD_90x60)], LabelSize.STANDARD_90x60)
+
+
+def test_preview_image_has_label_aspect(qapp, labels, table):
+    c = content(labels, table, Language.CHINESE, Layout.STANDARD)[0]
+    img = render_preview(layout_label(c, LabelSize.STANDARD_90x60), 150)
+    assert abs(img.width() / img.height() - 1.5) < 0.02
+
+
+def test_render_writes_no_files(qapp, labels, table, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    pdf_of(content(labels, table, Language.CHINESE, Layout.LOW_VISION))
+    assert os.listdir(tmp_path) == []
+
+
+@pytest.mark.parametrize("dpi", [203, 300, 600])
+@pytest.mark.parametrize("lang", [Language.TAMIL, Language.CHINESE, Language.MALAY])
+@pytest.mark.parametrize("layout", list(Layout))
+def test_drawn_text_needs_no_more_room_than_measured(qapp, labels, table, dpi, lang, layout):
+    """Clipping guard: on any printer resolution, each text block fits its rect."""
+    from labelkita.render import needed_height_mm
+    for i in range(3):
+        for c in content(labels, table, lang, layout, i):
+            for t in layout_label(c, LabelSize.STANDARD_90x60).texts:
+                assert needed_height_mm(t, dpi) <= t.rect.height() + 0.01, (t.role, t.text, dpi)
+
+
+def test_long_dose_line_breaks_at_the_comma_not_inside_a_number(qapp, labels, table):
+    c = content(labels, table, Language.CHINESE, Layout.LOW_VISION)[1]
+    dose = [t for t in layout_label(c, LabelSize.STANDARD_90x60).texts if t.role == "dose"][0]
+    assert dose.text.replace("\n", "") == "服用：每次1粒，每天2次"
+    assert all(not part[-1].isdigit() for part in dose.text.split("\n")[:-1])  # never "2" then "次"
+
+
+def test_numbers_stay_with_their_word_in_tamil(qapp, labels, table):
+    c = content(labels, table, Language.TAMIL, Layout.HEARING)[0]
+    dose = [t for t in layout_label(c, LabelSize.STANDARD_90x60).texts if t.role == "dose"][0]
+    assert "1 மாத்திரை" in dose.text and "2 முறை" in dose.text

@@ -1,0 +1,116 @@
+"""Draw placed labels to an in-memory PDF, a preview image, or a printer.
+
+Nothing is written to disk: label PDFs are built in a QBuffer.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QMarginsF, QRectF, QSizeF, Qt
+from PySide6.QtGui import QColor, QImage, QPageLayout, QPageSize, QPainter, QPdfWriter
+from PySide6.QtSvg import QSvgRenderer
+
+from .layout import MEASURE_DPI, LabelSize, PlacedLabel, PlacedText, ensure_fonts, make_font, text_flags
+
+PICTOGRAM_DIR = Path(__file__).parent / "data" / "pictograms"
+
+
+def pictogram_path(name: str) -> Path | None:
+    """Pictograms from a downloaded update win over the ones shipped with the app."""
+    from .paths import user_dir
+    for d in (user_dir() / "data" / "pictograms", user_dir() / "contrib" / "pictograms", PICTOGRAM_DIR):
+        f = d / f"{name}.svg"
+        if f.exists():
+            return f
+    return None
+PDF_DPI = 600
+
+
+def _page_size(size: LabelSize) -> QPageSize:
+    return QPageSize(QSizeF(size.width, size.height), QPageSize.Unit.Millimeter, "",
+                     QPageSize.SizeMatchPolicy.ExactMatch)
+
+
+_K = MEASURE_DPI / 25.4  # grid pixels per mm
+
+
+def _grid(r: QRectF) -> QRectF:
+    return QRectF(r.x() * _K, r.y() * _K, r.width() * _K, r.height() * _K)
+
+
+def _paint(p: QPainter, label: PlacedLabel, dpi: float) -> None:
+    p.save()
+    p.scale(dpi / MEASURE_DPI, dpi / MEASURE_DPI)  # draw on the 600 dpi grid the layout measured on
+    p.setPen(QColor("black"))
+    for t in label.texts:
+        p.setFont(make_font(t.point_size, t.bold))
+        p.drawText(_grid(t.rect), text_flags(t.center), t.text)
+    for pic in label.pictograms:
+        f = pictogram_path(pic.name)
+        if f is not None:
+            QSvgRenderer(str(f)).render(p, _grid(pic.rect))
+    p.restore()
+
+
+def needed_height_mm(t: PlacedText, dpi: float) -> float:
+    """Height the text actually takes when painted on a device of this resolution."""
+    img = QImage(8, 8, QImage.Format.Format_RGB32)
+    dpm = round(dpi / 0.0254)
+    img.setDotsPerMeterX(dpm)
+    img.setDotsPerMeterY(dpm)
+    p = QPainter(img)
+    p.scale(dpi / MEASURE_DPI, dpi / MEASURE_DPI)
+    p.setFont(make_font(t.point_size, t.bold))
+    r = p.boundingRect(QRectF(_grid(t.rect).x(), _grid(t.rect).y(), _grid(t.rect).width(), 1e6),
+                       text_flags(t.center), t.text)
+    p.end()
+    return r.height() / _K
+
+
+def render_pdf_bytes(placed: list[PlacedLabel], size: LabelSize) -> bytes:
+    ensure_fonts()
+    data = QByteArray()
+    buf = QBuffer(data)
+    buf.open(QIODevice.OpenModeFlag.WriteOnly)
+    w = QPdfWriter(buf)
+    w.setResolution(PDF_DPI)
+    w.setPageLayout(QPageLayout(_page_size(size), QPageLayout.Orientation.Portrait, QMarginsF(0, 0, 0, 0)))
+    w.setCreator("LabelKita")
+    p = QPainter(w)
+    for i, label in enumerate(placed):
+        if i:
+            w.newPage()
+        _paint(p, label, PDF_DPI)
+    p.end()
+    buf.close()
+    return bytes(data.data())
+
+
+def render_preview(placed: PlacedLabel, dpi: int) -> QImage:
+    ensure_fonts()
+    k = dpi / 25.4
+    img = QImage(round(placed.size.width * k), round(placed.size.height * k), QImage.Format.Format_RGB32)
+    dpm = round(dpi / 0.0254)
+    img.setDotsPerMeterX(dpm)
+    img.setDotsPerMeterY(dpm)
+    img.fill(QColor("white"))
+    p = QPainter(img)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+    _paint(p, placed, dpi)
+    p.end()
+    return img
+
+
+def print_labels(placed: list[PlacedLabel], printer) -> None:
+    """Print each label on its own page of the label stock. `printer` is a QPrinter."""
+    ensure_fonts()
+    size = placed[0].size
+    printer.setPageLayout(QPageLayout(_page_size(size), QPageLayout.Orientation.Portrait, QMarginsF(0, 0, 0, 0)))
+    printer.setFullPage(True)
+    p = QPainter(printer)
+    for i, label in enumerate(placed):
+        if i:
+            printer.newPage()
+        _paint(p, label, printer.resolution())
+    p.end()

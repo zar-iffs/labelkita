@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8C7CFF"/>
+      <stop offset="0.55" stop-color="#5856D6"/>
+      <stop offset="1" stop-color="#2F3FB8"/>
+    </linearGradient>
+    <radialGradient id="shine" cx="0.25" cy="0.15" r="0.75">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.45"/>
+      <stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bubble" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFD27A"/>
+      <stop offset="1" stop-color="#FF8A5B"/>
+    </linearGradient>
+    <linearGradient id="cap" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#36C2B4"/>
+      <stop offset="1" stop-color="#2A9D8F"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="60" fill="url(#bg)"/>
+  <rect width="256" height="256" rx="60" fill="url(#shine)"/>
+  <!-- medicine label -->
+  <g transform="rotate(-10 112 124)">
+    <rect x="52" y="52" width="122" height="150" rx="18" fill="#FFFFFF"/>
+    <circle cx="113" cy="74" r="7" fill="#5856D6" opacity="0.35"/>
+    <rect x="72" y="96" width="82" height="11" rx="5.5" fill="#2F3FB8"/>
+    <rect x="72" y="117" width="60" height="8" rx="4" fill="#B8BCE8"/>
+    <rect x="72" y="133" width="70" height="8" rx="4" fill="#B8BCE8"/>
+    <!-- capsule -->
+    <g transform="rotate(-35 100 166)">
+      <rect x="74" y="155" width="54" height="22" rx="11" fill="#FFFFFF" stroke="#2A9D8F" stroke-width="4"/>
+      <path d="M101 157 H117 A9 9 0 0 1 117 175 H101 Z" fill="url(#cap)"/>
+    </g>
+  </g>
+  <!-- speech bubble: explaining in the patient's language -->
+  <path d="M166 146 h46 a18 18 0 0 1 18 18 v26 a18 18 0 0 1 -18 18 h-12 l-18 18 v-18 h-16 a18 18 0 0 1 -18 -18 v-26 a18 18 0 0 1 18 -18 z"
+        fill="url(#bubble)" stroke="#FFFFFF" stroke-width="6"/>
+  <rect x="164" y="166" width="48" height="8" rx="4" fill="#FFFFFF"/>
+  <rect x="164" y="182" width="30" height="8" rx="4" fill="#FFFFFF" opacity="0.85"/>
+</svg>

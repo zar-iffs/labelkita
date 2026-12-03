@@ -1,0 +1,96 @@
+"""Ask the pharmacist for translations the phrase table doesn't have yet."""
+from __future__ import annotations
+
+from dataclasses import asdict
+
+from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QGridLayout, QGroupBox, QLabel,
+                               QLineEdit, QVBoxLayout)
+
+from ..model import Language, PhraseEntry
+from ..phrases import PhraseTable, template_problem
+
+KIND_NAMES = {"unit": "Unit", "phrase": "Instruction", "verb": "Action", "route": "Where it goes", "indication": "Indication", "warning": "Warning",
+              "template": "Sentence pattern"}
+LANG_NAMES = {Language.CHINESE: "Chinese", Language.TAMIL: "Tamil", Language.SEMAI: "Semai",
+              Language.MALAY: "Malay"}
+_FIELD = {Language.CHINESE: "zh", Language.TAMIL: "ta", Language.SEMAI: "sem", Language.MALAY: "plain_ms"}
+
+
+class UnknownPhrasesDialog(QDialog):
+    def __init__(self, missing: list[tuple[str, str, Language]], table: PhraseTable, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("New wording needs a translation")
+        self._missing = missing
+        self._table = table
+        lay = QVBoxLayout(self)
+        langs = sorted({LANG_NAMES[l] for _, _, l in missing})
+        lay.addWidget(QLabel(
+            f"These words from the PhIS label are not in the phrase list yet for {', '.join(langs)}.\n"
+            "Only fill this in if you speak the language. Your entry is used straight away and is marked "
+            "'not yet verified' until a verifier checks it.\n"
+            "Never type patient names, IC numbers or other personal details here."))
+        box = QGroupBox("Translations")
+        grid = QGridLayout(box)
+        for col, h in enumerate(["Type", "Malay (from PhIS)", "Translation", "Pictograms (optional)"]):
+            grid.addWidget(QLabel(f"<b>{h}</b>"), 0, col)
+        self._edits: list[tuple[QLineEdit, QLineEdit]] = []
+        for row, (kind, key, lang) in enumerate(missing, start=1):
+            grid.addWidget(QLabel(KIND_NAMES.get(kind, kind)), row, 0)
+            grid.addWidget(QLabel(key), row, 1)
+            tr, pics = QLineEdit(), QLineEdit()
+            if kind == "template":
+                tr.setPlaceholderText("use {dose} {unit} {tpd}" if "dose" in key else "use {x}")
+            existing = table.lookup(kind, key)
+            if existing:
+                pics.setText(", ".join(existing.pictograms))
+            tr.textChanged.connect(self._validate)
+            grid.addWidget(tr, row, 2)
+            grid.addWidget(pics, row, 3)
+            self._edits.append((tr, pics))
+        lay.addWidget(box)
+        form = QFormLayout()
+        self.name_edit = QLineEdit()
+        self.name_edit.textChanged.connect(self._validate)
+        form.addRow("Your name", self.name_edit)
+        lay.addLayout(form)
+        self.problem = QLabel("")
+        self.problem.setStyleSheet("color:#b00000;")
+        lay.addWidget(self.problem)
+        self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        self.ok_button = self.buttons.button(QDialogButtonBox.StandardButton.Save)
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        lay.addWidget(self.buttons)
+        self._validate()
+
+    def items(self) -> list[tuple[str, str]]:
+        return [(k, key) for k, key, _ in self._missing]
+
+    def set_translation(self, i: int, text: str) -> None:
+        self._edits[i][0].setText(text)
+
+    def _validate(self) -> None:
+        problems = []
+        for (kind, key, _), (tr, _) in zip(self._missing, self._edits):
+            if kind == "template" and tr.text().strip():
+                p = template_problem(key, tr.text().strip())
+                if p:
+                    problems.append(f"The sentence pattern {p}.")
+        ok = (bool(self.name_edit.text().strip()) and all(t.text().strip() for t, _ in self._edits)
+              and not problems)
+        if hasattr(self, "problem"):
+            self.problem.setText(" ".join(problems))
+        self.ok_button.setEnabled(ok)
+
+    def entries(self) -> list[PhraseEntry]:
+        out = []
+        for (kind, key, lang), (tr, pics) in zip(self._missing, self._edits):
+            base = self._table.lookup(kind, key) or PhraseEntry(key=key, kind=kind)
+            d = asdict(base)
+            d[_FIELD[lang]] = tr.text().strip()
+            d["pictograms"] = [p.strip() for p in pics.text().replace(";", ",").split(",") if p.strip()]
+            d["added_by"] = self.name_edit.text().strip()
+            d["verified_by"] = ""
+            d["source"] = "local"
+            out.append(PhraseEntry(**d))
+        return out

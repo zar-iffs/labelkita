@@ -1,0 +1,640 @@
+"""Main window: open a PhIS PDF, choose language and layout, preview, print.
+
+Patient data stays in memory and is dropped when the document is closed.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QPixmap
+from PySide6.QtPrintSupport import QPrintDialog, QPrinter
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFileDialog, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
+                               QGridLayout, QMainWindow, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
+
+from ..layout import DoesNotFit, LabelSize, layout_label
+from ..model import Language, Layout, ReadError, UnknownPhrases
+from ..phis_reader import read_phis_pdf
+from ..phrases import PhraseTable
+from ..render import print_labels as _print_labels, render_preview
+from ..translate import build_labels
+from . import theme
+from .icons import icon
+from .logo import logo_icon, logo_pixmap
+from .unknown_phrases_dialog import UnknownPhrasesDialog
+
+LANGS = [(Language.CHINESE, "中文", "Chinese"), (Language.TAMIL, "தமிழ்", "Tamil"),
+         (Language.SEMAI, "Semai", "Orang Asli")]
+LAYOUTS = [(Layout.STANDARD, "Standard", "Same label, translated"),
+           (Layout.LOW_VISION, "Low vision", "Large print, 2 labels per medicine"),
+           (Layout.HEARING, "Hearing impaired", "Pictures and short wording")]
+SIZES = [(LabelSize.STANDARD_90x60, "9 × 6 cm", ""), (LabelSize.FISICIEN_80x60, "8 × 6 cm FiSiCien", "")]
+PREVIEW_RENDER_DPI = 300  # previews are drawn sharp once, then scaled to fit the window
+PREVIEW_MIN_W, PREVIEW_MAX_W = 260, 420  # card width range in screen points
+SIDEBAR_WIDTH = 350
+PREFERRED_W, PREFERRED_H = 1320, 860
+MIN_W, MIN_H = 860, 560
+SMALL_SCREEN_W, SMALL_SCREEN_H = 1280, 760  # below this (after scaling) the window opens maximised
+EMPTY_TEXT = "Drop one PhIS label PDF to start."
+
+
+class OptionGroup(QWidget):
+    """A set of selectable cards (or segments) with a small QComboBox-like API."""
+    currentIndexChanged = Signal(int)
+
+    def __init__(self, items, segmented: bool = False):
+        super().__init__()
+        self._values = [v for v, *_ in items]
+        lay = QHBoxLayout(self) if segmented else QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0 if segmented else 6)
+        self._group = QButtonGroup(self)
+        self._group.setExclusive(True)
+        for i, (_, title, sub) in enumerate(items):
+            if segmented:
+                b = QPushButton(title)
+                b.setObjectName("Segment")
+            else:
+                b = QPushButton()
+                b.setObjectName("Option")
+                inner = QHBoxLayout(b)
+                inner.setContentsMargins(14, 9, 14, 9)
+                inner.setSpacing(8)
+                tl = QLabel(title); tl.setObjectName("OptionTitle")
+                inner.addWidget(tl)
+                inner.addStretch()
+                if sub:
+                    sl = QLabel(sub); sl.setObjectName("OptionSub")
+                    sl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                    inner.addWidget(sl)
+                for w in b.findChildren(QLabel):
+                    w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+                b.setMinimumHeight(42)
+            b.setCheckable(True)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            self._group.addButton(b, i)
+            lay.addWidget(b)
+        self._group.button(0).setChecked(True)
+        self._group.idClicked.connect(self._clicked)
+        self._current = 0
+
+    def _clicked(self, i: int) -> None:
+        if i != self._current:
+            self._current = i
+            if not self.signalsBlocked():
+                self.currentIndexChanged.emit(i)
+
+    def currentIndex(self) -> int:
+        return self._current
+
+    def currentData(self):
+        return self._values[self._current]
+
+    def setCurrentIndex(self, i: int) -> None:
+        self._group.button(i).setChecked(True)
+        self._clicked(i)
+
+
+class DropZone(QFrame):
+    clicked = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("DropZone")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMinimumHeight(96)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(16, 14, 16, 14)
+        v.setSpacing(2)
+        self.title = QLabel("Drop the PhIS label PDF here")
+        self.title.setObjectName("DropTitle")
+        self.hint = QLabel("or click to browse")
+        self.hint.setObjectName("DropHint")
+        for w in (self.title, self.hint):
+            w.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            v.addWidget(w)
+
+    def mouseReleaseEvent(self, e):
+        self.clicked.emit()
+
+    def set_loaded(self, n: int | None) -> None:
+        self.setProperty("loaded", n is not None)
+        if n is None:
+            self.title.setText("Drop the PhIS label PDF here")
+            self.hint.setText("or click to browse")
+        else:
+            self.title.setText(f"{n} medicine{'s' if n != 1 else ''} loaded")
+            self.hint.setText("Click to open a different PDF")
+        self.style().unpolish(self)
+        self.style().polish(self)
+
+
+def _step(num: str | None, title: str) -> QWidget:
+    w = QWidget()
+    h = QHBoxLayout(w); h.setContentsMargins(0, 4, 0, 2); h.setSpacing(10)
+    if num:
+        n = QLabel(num); n.setObjectName("StepNum"); n.setFixedSize(26, 26)
+        n.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        h.addWidget(n)
+    t = QLabel(title); t.setObjectName("StepTitle" if num else "SectionTitle")
+    h.addWidget(t); h.addStretch()
+    return w
+
+
+def _glass() -> QFrame:
+    f = QFrame(); f.setObjectName("Glass")
+    return f
+
+
+def _icon_button(name: str, tip: str) -> QPushButton:
+    b = QPushButton(); b.setObjectName("IconButton"); b.setIcon(icon(name, "#FFFFFF", 22))
+    b.setIconSize(QSize(22, 22)); b.setFixedSize(46, 46); b.setToolTip(tip)
+    b.setCursor(Qt.CursorShape.PointingHandCursor)
+    shadow = QGraphicsDropShadowEffect(b)
+    shadow.setBlurRadius(18); shadow.setOffset(0, 4); shadow.setColor(QColor(*map(int, theme.colors()["SHADOW"].split(","))))
+    b.setGraphicsEffect(shadow)
+    return b
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, table: PhraseTable, settings_path: Path):
+        super().__init__()
+        self.table = table
+        self._settings_path = Path(settings_path)
+        self._settings = self._load_settings()
+        self.label_size = LabelSize[self._settings.get("label_size", LabelSize.STANDARD_90x60.name)]
+        self._labels = []
+        self._placed = []
+        self.tick_boxes: list[QCheckBox] = []
+        self.unknown_dialog: UnknownPhrasesDialog | None = None
+        self.setWindowTitle("LabelKita")
+        self.setWindowIcon(logo_icon())
+        self.setAcceptDrops(True)
+        self.skin = theme.set_current(self._settings.get("skin", theme.DEFAULT_SKIN))
+        self.setStyleSheet(theme.stylesheet(self.skin))
+
+        root = QWidget(); root.setObjectName("Root")
+        self.setCentralWidget(root)
+        outer = QVBoxLayout(root)
+        outer.setContentsMargins(18, 16, 18, 18)
+        outer.setSpacing(14)
+
+        # header
+        header = _glass()
+        h = QHBoxLayout(header); h.setContentsMargins(18, 12, 14, 12); h.setSpacing(12)
+        logo = QLabel(); logo.setPixmap(logo_pixmap(50)); logo.setFixedSize(50, 50)
+        h.addWidget(logo)
+        titles = QVBoxLayout(); titles.setSpacing(0)
+        t = QLabel("LabelKita"); t.setObjectName("AppTitle")
+        s_ = QLabel("Our label, for every patient: translated, large print, or pictures"); s_.setObjectName("AppSubtitle")
+        titles.addWidget(t); titles.addWidget(s_)
+        h.addLayout(titles)
+        h.addStretch()
+        badge = QLabel("Offline  ·  patient data stays on this computer"); badge.setObjectName("Badge")
+        h.addWidget(badge)
+        h.addSpacing(8)
+        self.help_button = _icon_button("help", "How this works & FAQ")
+        self.help_button.clicked.connect(self.show_help)
+        self.contribute_button = _icon_button("contribute", "Contribute words or pictograms")
+        self.contribute_button.clicked.connect(self.show_contribute)
+        self.about_button = _icon_button("info", "About & check for updates")
+        self.about_button.clicked.connect(self.show_about)
+        self.skin_button = _icon_button("sun", "")
+        self.skin_button.clicked.connect(self.toggle_skin)
+        self._refresh_skin_button()
+        for bt in (self.skin_button, self.help_button, self.contribute_button, self.about_button):
+            h.addWidget(bt)
+        outer.addWidget(header)
+
+        body = QHBoxLayout(); body.setSpacing(14)
+        outer.addLayout(body, 1)
+
+        # left: steps
+        side = _glass(); side.setFixedWidth(SIDEBAR_WIDTH)
+        side_v = QVBoxLayout(side); side_v.setContentsMargins(0, 0, 0, 0); side_v.setSpacing(0)
+        steps = QWidget(); steps.setObjectName("SideHost")
+        sv = QVBoxLayout(steps); sv.setContentsMargins(20, 16, 20, 8); sv.setSpacing(8)
+        self._side_scroll = QScrollArea(); self._side_scroll.setObjectName("SideScroll")
+        self._side_scroll.setWidgetResizable(True); self._side_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._side_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._side_scroll.setWidget(steps)
+        side_v.addWidget(self._side_scroll, 1)
+        bottom = QVBoxLayout(); bottom.setContentsMargins(20, 6, 20, 18); bottom.setSpacing(8)
+        side_v.addLayout(bottom)
+        sv.addWidget(_step("1", "Drop the PhIS label"))
+        self.drop_zone = DropZone()
+        self.drop_zone.clicked.connect(self._choose_pdf)
+        sv.addWidget(self.drop_zone)
+        self.close_button = QPushButton("Clear"); self.close_button.setObjectName("Link")
+        self.close_button.clicked.connect(self.close_document)
+        self.close_button.hide()
+        sv.addWidget(self.close_button, 0, Qt.AlignmentFlag.AlignRight)
+        sv.addWidget(_step("2", "Choose a language"))
+        self.lang_box = OptionGroup(LANGS)
+        sv.addWidget(self.lang_box)
+        sv.addSpacing(4)
+        sv.addWidget(_step("3", "Choose a layout"))
+        self.layout_box = OptionGroup(LAYOUTS)
+        sv.addWidget(self.layout_box)
+        sv.addSpacing(4)
+        sv.addWidget(_step(None, "Label size"))
+        self.size_box = OptionGroup(SIZES, segmented=True)
+        self.size_box.blockSignals(True)
+        self.size_box.setCurrentIndex([s for s, *_ in SIZES].index(self.label_size))
+        self.size_box.blockSignals(False)
+        sv.addWidget(self.size_box)
+        sv.addStretch()
+        self.message = QLabel(EMPTY_TEXT); self.message.setObjectName("Status"); self.message.setWordWrap(True)
+        bottom.addWidget(self.message)
+        self.print_button = QPushButton("  Print labels"); self.print_button.setObjectName("Primary")
+        self.print_button.setIcon(icon("print", "#FFFFFF", 22)); self.print_button.setIconSize(QSize(22, 22))
+        self.print_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.print_button.clicked.connect(self.print_labels)
+        bottom.addWidget(self.print_button)
+        body.addWidget(side)
+
+        self.lang_box.currentIndexChanged.connect(self.rebuild)
+        self.layout_box.currentIndexChanged.connect(self.rebuild)
+        self.size_box.currentIndexChanged.connect(lambda _: self.set_label_size(self.size_box.currentData()))
+
+        # right: preview
+        area = _glass()
+        av = QVBoxLayout(area); av.setContentsMargins(22, 16, 22, 10); av.setSpacing(10)
+        top = QHBoxLayout()
+        top.addWidget(_step("4", "Check and print"))
+        self.preview_meta = QLabel(""); self.preview_meta.setObjectName("PreviewMeta")
+        self.select_all_button = QPushButton("Select all"); self.select_all_button.setObjectName("Link")
+        self.select_none_button = QPushButton("Select none"); self.select_none_button.setObjectName("Link")
+        self.select_all_button.clicked.connect(lambda: self.select_all(True))
+        self.select_none_button.clicked.connect(lambda: self.select_all(False))
+        for b_ in (self.select_all_button, self.select_none_button):
+            b_.setCursor(Qt.CursorShape.PointingHandCursor); b_.hide()
+        top.addStretch(); top.addWidget(self.preview_meta); top.addSpacing(10)
+        top.addWidget(self.select_all_button); top.addWidget(self.select_none_button)
+        av.addLayout(top)
+        self.unverified_banner = QLabel(
+            "Contains a translation that is not yet verified. Check it with the patient if you can.")
+        self.unverified_banner.setObjectName("Banner")
+        self.unverified_banner.setWordWrap(True)
+        self.unverified_banner.hide()
+        av.addWidget(self.unverified_banner)
+        self._scroll = QScrollArea(); self._scroll.setObjectName("PreviewScroll"); self._scroll.setWidgetResizable(True)
+        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._preview_host = QWidget(); self._preview_host.setObjectName("PreviewHost")
+        self._preview_layout = QGridLayout(self._preview_host)
+        self._preview_layout.setContentsMargins(4, 4, 4, 18); self._preview_layout.setSpacing(18)
+        self._preview_layout.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        self._empty = QLabel("Your labels will appear here.\nOne patient's PDF at a time.")
+        self._empty.setObjectName("Empty"); self._empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._scroll.setWidget(self._preview_host)
+        av.addWidget(self._empty, 1)
+        av.addWidget(self._scroll, 1)
+        self._scroll.hide()
+        self._scroll.viewport().installEventFilter(self)
+        body.addWidget(area, 1)
+
+        self.print_button.setEnabled(False)
+        self.setMinimumSize(QSize(MIN_W, MIN_H))
+        self.resize(PREFERRED_W, PREFERRED_H)
+
+    def fit_to_screen(self) -> bool:
+        """Size the window to the screen it opens on (after Windows display scaling).
+        Returns True when the screen is small and the window should open maximised."""
+        screen = self.screen() or QApplication.primaryScreen()
+        if screen is None:
+            return False
+        avail = screen.availableGeometry()
+        if avail.width() < SMALL_SCREEN_W or avail.height() < SMALL_SCREEN_H:
+            return True
+        w = min(PREFERRED_W, avail.width() - 48)
+        h = min(PREFERRED_H, avail.height() - 48)
+        self.resize(w, h)
+        frame = self.frameGeometry()
+        frame.moveCenter(avail.center())
+        self.move(frame.topLeft())
+        return False
+
+    def show_fitted(self) -> None:
+        if self.fit_to_screen():
+            self.showMaximized()
+        else:
+            self.show()
+
+    # status line
+    def _status(self, text: str, kind: str = "") -> None:
+        self.message.setText(text)
+        self.message.setProperty("kind", kind)
+        self.message.style().unpolish(self.message)
+        self.message.style().polish(self.message)
+
+    # settings (no patient data)
+    def _load_settings(self) -> dict:
+        try:
+            return json.loads(self._settings_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def _save_settings(self) -> None:
+        self._settings_path.parent.mkdir(parents=True, exist_ok=True)
+        self._settings_path.write_text(json.dumps(self._settings), encoding="utf-8")
+
+    # skins change only the app's screens; printed labels stay the same
+    def set_skin(self, skin: str) -> None:
+        self.skin = theme.set_current(skin)
+        self._settings["skin"] = self.skin
+        self._save_settings()
+        css = theme.stylesheet(self.skin)
+        app = QApplication.instance()
+        if app is not None:
+            app.setStyleSheet(css)
+        self.setStyleSheet(css)
+        for b in (self.skin_button, self.help_button, self.contribute_button, self.about_button):
+            b.graphicsEffect().setColor(QColor(*map(int, theme.colors()["SHADOW"].split(","))))
+        self._refresh_skin_button()
+        ticks = [b.isChecked() for b in self.tick_boxes]
+        self.rebuild()  # redraws the preview card shadows; keep the pharmacist's ticks
+        if len(ticks) == len(self.tick_boxes):
+            for b, on in zip(self.tick_boxes, ticks):
+                b.setChecked(on)
+
+    def toggle_skin(self) -> None:
+        self.set_skin("glass" if self.skin == "dark" else "dark")
+
+    def _refresh_skin_button(self) -> None:
+        dark = self.skin == "dark"
+        self.skin_button.setIcon(icon("sun" if dark else "moon", "#FFFFFF", 22))
+        self.skin_button.setToolTip("Switch to light glass" if dark else "Switch to dark glass")
+
+    def set_label_size(self, size: LabelSize) -> None:
+        self.label_size = size
+        self._settings["label_size"] = size.name
+        self._save_settings()
+        if self.size_box.currentData() is not size:
+            self.size_box.blockSignals(True)
+            self.size_box.setCurrentIndex([s for s, *_ in SIZES].index(size))
+            self.size_box.blockSignals(False)
+        self.rebuild()
+
+    # document
+    def _choose_pdf(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Open PhIS label PDF", "", "PDF files (*.pdf)")
+        if path:
+            self.open_pdf(Path(path))
+
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        files = [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()]
+        if len(files) != 1:
+            self._status("Please drop one PDF at a time (one patient), to avoid mixing up medicines.", "error")
+            return
+        if not files[0].lower().endswith(".pdf"):
+            self._status("That isn't a PDF. Drop the label PDF saved from PhIS.", "error")
+            return
+        self.open_pdf(Path(files[0]))
+
+    def open_pdf(self, path: Path) -> None:
+        self.close_document()
+        try:
+            self._labels = read_phis_pdf(path)
+        except ReadError as e:
+            self._status(f"Can't use this PDF: {e}", "error")
+            return
+        self.drop_zone.set_loaded(len(self._labels))
+        self.close_button.show()
+        self.rebuild()
+
+    def close_document(self) -> None:
+        self._labels = []
+        self._placed = []
+        self._clear_previews()
+        self.unverified_banner.hide()
+        self.print_button.setEnabled(False)
+        self.drop_zone.set_loaded(None)
+        self.close_button.hide()
+        self._status(EMPTY_TEXT)
+
+    def set_choice(self, lang: Language, layout: Layout) -> None:
+        self.lang_box.blockSignals(True); self.layout_box.blockSignals(True)
+        self.lang_box.setCurrentIndex([l for l, *_ in LANGS].index(lang))
+        self.layout_box.setCurrentIndex([l for l, *_ in LAYOUTS].index(layout))
+        self.lang_box.blockSignals(False); self.layout_box.blockSignals(False)
+        self.rebuild()
+
+    def rebuild(self, *_):
+        self._placed = []
+        self._clear_previews()
+        self.unverified_banner.hide()
+        self.print_button.setEnabled(False)
+        if not self._labels:
+            return
+        lang, layout = self.lang_box.currentData(), self.layout_box.currentData()
+        try:
+            contents = build_labels(self._labels, lang, layout, self.table)
+        except UnknownPhrases as e:
+            self._status(f"{len(e.missing)} item(s) need a translation before printing.", "warn")
+            self._ask_unknown(e.missing)
+            return
+        except Exception as e:  # never leave the pharmacist with a stale screen
+            self._status(f"Something went wrong building the labels ({type(e).__name__}). "
+                         "Nothing will be printed.", "error")
+            return
+        try:
+            self._placed = [layout_label(c, self.label_size) for c in contents]
+        except DoesNotFit as e:
+            self._placed = []
+            self._status(f"{e}. Try the 9 × 6 cm label or the standard layout.", "error")
+            return
+        self.tick_boxes = []
+        self._cards = [self._card(p, i) for i, p in enumerate(self._placed)]
+        self._reflow()
+        self._empty.hide()
+        self._scroll.show()
+        self.unverified_banner.setVisible(any(p.unverified for p in self._placed))
+        n_med, n_lab = len(self._labels), len(self._placed)
+        self.preview_meta.setText(f"{n_med} medicine{'s' if n_med != 1 else ''} · {n_lab} label"
+                                  f"{'s' if n_lab != 1 else ''} · {self.size_box._group.checkedButton().text()}")
+        self._status("Ready to print. Check the preview, and untick any label you don't need.", "ok")
+        self.select_all_button.show(); self.select_none_button.show()
+        self._update_print_button()
+
+    def selected_labels(self) -> list:
+        return [p for p, b in zip(self._placed, self.tick_boxes) if b.isChecked()]
+
+    def select_all(self, on: bool) -> None:
+        for b in self.tick_boxes:
+            b.setChecked(on)
+
+    def _update_print_button(self) -> None:
+        n = len(self.selected_labels())
+        total = len(self._placed)
+        if n == total:
+            self.print_button.setText(f"  Print {n} label{'s' if n != 1 else ''}")
+        else:
+            self.print_button.setText(f"  Print {n} of {total} labels")
+        self.print_button.setEnabled(n > 0)
+
+    def _preview_width(self) -> tuple[int, int]:
+        """(columns, card width): two columns whenever the window is wide enough, cards scaled to fit."""
+        sp = self._preview_layout.spacing()
+        avail = self._scroll.viewport().width() - 12
+        two = (avail - sp) // 2
+        if two >= PREVIEW_MIN_W:
+            return 2, min(PREVIEW_MAX_W, two)
+        return 1, max(160, min(PREVIEW_MAX_W, avail))
+
+    def _reflow(self) -> None:
+        cards = getattr(self, "_cards", [])
+        if not cards:
+            return
+        cols, width = self._preview_width()
+        if (cols, width) == getattr(self, "_cols", None) and self._preview_layout.count() == len(cards):
+            return
+        self._cols = (cols, width)
+        dpr = self.devicePixelRatioF()
+        for c in cards:
+            self._preview_layout.removeWidget(c)
+            lbl, base = c.preview_label, c.preview_image
+            pm = QPixmap.fromImage(base.scaledToWidth(round(width * dpr), Qt.TransformationMode.SmoothTransformation))
+            pm.setDevicePixelRatio(dpr)
+            lbl.setPixmap(pm)
+            lbl.setFixedSize(round(pm.width() / dpr), round(pm.height() / dpr))
+        for i, c in enumerate(cards):
+            self._preview_layout.addWidget(c, i // cols, i % cols)
+
+    def eventFilter(self, obj, e):
+        if obj is self._scroll.viewport() and e.type() == QEvent.Type.Resize:
+            QTimer.singleShot(0, self._reflow)
+        return super().eventFilter(obj, e)
+
+    def _card(self, placed, i: int) -> QWidget:
+        card = QWidget()
+        v = QVBoxLayout(card); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(6)
+        lay = self.layout_box.currentData()
+        n = (i // 2 + 1, i % 2 + 1) if lay is Layout.LOW_VISION else (i + 1, None)
+        tick = QCheckBox(f"Medicine {n[0]}" + (f" · label {n[1]} of 2" if n[1] else ""))
+        tick.setObjectName("Tick")
+        tick.setChecked(True)
+        tick.setCursor(Qt.CursorShape.PointingHandCursor)
+        tick.toggled.connect(lambda _=False: self._update_print_button())
+        self.tick_boxes.append(tick)
+        v.addWidget(tick)
+        lbl = QLabel()
+        base = render_preview(placed, PREVIEW_RENDER_DPI)
+        dpr = self.devicePixelRatioF()
+        width = self._preview_width()[1]
+        pm = QPixmap.fromImage(base.scaledToWidth(round(width * dpr), Qt.TransformationMode.SmoothTransformation))
+        pm.setDevicePixelRatio(dpr)
+        lbl.setPixmap(pm)
+        lbl.setFixedSize(round(pm.width() / dpr), round(pm.height() / dpr))
+        card.preview_label, card.preview_image = lbl, base
+        lbl.setStyleSheet("background:white; border-radius: 4px;")
+        shadow = QGraphicsDropShadowEffect(lbl)
+        shadow.setBlurRadius(28); shadow.setOffset(0, 6); shadow.setColor(QColor(*map(int, theme.colors()["CARD_SHADOW"].split(","))))
+        lbl.setGraphicsEffect(shadow)
+        lbl.mousePressEvent = lambda e, t=tick: t.toggle()  # click the label to tick/untick it
+        lbl.setCursor(Qt.CursorShape.PointingHandCursor)
+        v.addWidget(lbl)
+        return card
+
+    def _ask_unknown(self, missing) -> None:
+        d = UnknownPhrasesDialog(missing, self.table, self)
+        self.unknown_dialog = d
+        d.accepted.connect(lambda: self._save_unknown(d))
+        d.rejected.connect(lambda: self._status(
+            "Printing needs a translation for every item. Choose another language or add the translation.",
+            "warn"))
+        d.open()
+
+    def _contains_patient_details(self, text: str) -> bool:
+        t = " ".join(text.split()).casefold()
+        for lab in self._labels:
+            for v in (lab.patient_name, lab.ic_number, lab.ref_no):
+                v = " ".join(v.split()).casefold()
+                if v and v in t:
+                    return True
+        return False
+
+    def _save_unknown(self, d: UnknownPhrasesDialog) -> None:
+        entries = d.entries()
+        if any(self._contains_patient_details(e.key) or
+               any(self._contains_patient_details(x) for x in (e.zh, e.ta, e.sem, e.plain_ms))
+               for e in entries):
+            self.unknown_dialog = None
+            self._status("This wording contains the patient's details, so it can't be saved to the "
+                         "phrase list. Use the Malay label for this medicine instead.", "error")
+            return
+        for e in entries:
+            self.table.add_local(e)
+        self.unknown_dialog = None
+        self.rebuild()
+
+    def _clear_previews(self) -> None:
+        self._cards = []
+        self._cols = None
+        while self._preview_layout.count():
+            w = self._preview_layout.takeAt(0).widget()
+            if w:
+                w.setParent(None)
+                w.deleteLater()
+        self.preview_meta.setText("")
+        self.tick_boxes = []
+        if hasattr(self, "select_all_button"):
+            self.select_all_button.hide(); self.select_none_button.hide()
+        self.print_button.setText("  Print labels")
+        self._scroll.hide()
+        self._empty.show()
+
+    def preview_count(self) -> int:
+        return self._preview_layout.count()
+
+    reload_table = None  # set by app: returns a fresh PhraseTable after an update
+
+    def show_help(self) -> None:
+        from .help_dialog import HelpDialog
+        HelpDialog(self).exec()
+
+    def show_contribute(self) -> None:
+        from .contribute_dialog import ContributeDialog
+        ContributeDialog(self.table, self).exec()
+        self.rebuild()
+
+    def show_about(self) -> None:
+        from .about_dialog import AboutDialog
+
+        def updated():
+            if self.reload_table:
+                self.table = self.reload_table()
+            self.rebuild()
+        AboutDialog(self.table, on_data_updated=updated, parent=self).exec()
+
+    # printing
+    def choose_printer(self) -> QPrinter | None:
+        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        last = self._settings.get("printer")
+        if last:
+            printer.setPrinterName(last)
+        dlg = QPrintDialog(printer, self)
+        if dlg.exec() != QPrintDialog.DialogCode.Accepted:
+            return None
+        self._settings["printer"] = printer.printerName()
+        self._save_settings()
+        return printer
+
+    def print_labels(self) -> None:
+        chosen = self.selected_labels()
+        if not chosen:
+            return
+        printer = self.choose_printer()
+        if printer is None:
+            return
+        _print_labels(chosen, printer)
+        self._status(f"Sent {len(chosen)} label(s) to the printer.", "ok")
+
+    def closeEvent(self, e):
+        self.close_document()
+        super().closeEvent(e)
