@@ -116,7 +116,7 @@ def ensure_fonts() -> None:
         return
     if QGuiApplication.instance() is None:
         raise RuntimeError("a Qt application must exist before laying out labels")
-    for f in sorted(FONT_DIR.glob("*.tt[fc]")):
+    for f in sorted(FONT_DIR.glob("*.[ot]t[fc]")):
         QFontDatabase.addApplicationFont(str(f))
     _fonts_loaded = True
 
