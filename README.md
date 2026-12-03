@@ -26,7 +26,7 @@ The phrase list is `src/labelkita/data/phrases.csv` (opens in Excel; keep UTF-8)
 `kind` (unit, phrase, indication, warning, template), `key` (the Malay wording exactly as on the PhIS label), `zh`, `ta`, `sem`, `plain_ms` (short plain Malay for the hearing layout), `pictograms` (names separated by `;`), `added_by`, `verified_by` (empty = not yet verified).
 Templates use `{dose}`, `{unit}`, `{tpd}` (times per day) and `{x}`.
 
-To publish: merge exported additions into the CSV, set the new version in `src/labelkita/__init__.py`, commit to `main`, then on GitHub open **Releases > Draft a new release**, create a tag matching the version (e.g. `v0.2.0`) and publish. GitHub Actions checks the tag matches the app version, runs the tests, builds the Windows app and attaches `labelkita-0.2.0-windows.zip` and `labelkita-data.zip` to the release. Releases must be public for the app to download them (see `UPDATE_REPO` in `src/labelkita/updates.py`).
+To publish: merge exported additions into the CSV, set the new version in `src/labelkita/__init__.py` and merge to `main`. GitHub Actions sees there is no release for that version yet, runs the tests, builds the Windows app and publishes release `v<version>` with `labelkita-<version>-windows.zip` and `labelkita-data.zip` attached. Releases must be public for Check for updates to see them (see `UPDATE_REPO` in `src/labelkita/updates.py`).
 
 ## For developers
 
