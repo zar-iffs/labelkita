@@ -33,28 +33,28 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: pip install -e ".[dev]"
       - name: Read app version
         id: version
-        shell: pwsh
+        shell: bash
         run: |
-          $app = python -c "import re,pathlib; print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', pathlib.Path('src/labelkita/__init__.py').read_text()).group(1))"
-          $tag = "v$app"
-          "version=$app" >> $env:GITHUB_OUTPUT
-          "tag=$tag" >> $env:GITHUB_OUTPUT
-          if ("${{ github.event_name }}" -eq "release") {
-            if ("${{ github.event.release.tag_name }}" -ne $tag) {
-              Write-Output "::error::Release tag ${{ github.event.release.tag_name }} does not match the app version $app"
+          app=$(python -c "import labelkita; print(labelkita.__version__)")
+          tag="v$app"
+          echo "version=$app" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "release" ]; then
+            if [ "${{ github.event.release.tag_name }}" != "$tag" ]; then
+              echo "::error::Release tag ${{ github.event.release.tag_name }} does not match the app version $app"
               exit 1
-            }
-            "publish=true" >> $env:GITHUB_OUTPUT
-          } elseif (git tag --list $tag) {
-            Write-Output "::notice::$tag is already released; nothing to do."
-            "publish=false" >> $env:GITHUB_OUTPUT
-          } else {
-            "publish=true" >> $env:GITHUB_OUTPUT
-          }
-      - if: steps.version.outputs.publish == 'true'
-        run: pip install -e ".[dev]"
+            fi
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          elif [ -n "$(git tag --list "$tag")" ]; then
+            echo "::notice::$tag is already released; nothing to do."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Publishing $tag"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Tests
         if: steps.version.outputs.publish == 'true'
         env:
