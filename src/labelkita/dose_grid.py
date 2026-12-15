@@ -12,7 +12,7 @@ from __future__ import annotations
 from xml.sax.saxutils import escape
 
 TIMES = ("morning", "noon", "evening", "night")
-# Times ticked when PhIS gives only "n kali sehari" (to be confirmed by the pharmacists).
+# Times ticked when PhIS gives only "n kali sehari" (confirmed by Zar, 2026-12-15).
 DEFAULT_RULE: dict[int, tuple[str, ...]] = {
     1: ("morning",),
     2: ("morning", "night"),
