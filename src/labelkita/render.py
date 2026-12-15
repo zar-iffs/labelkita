@@ -17,8 +17,12 @@ PICTOGRAM_DIR = Path(__file__).parent / "data" / "pictograms"
 
 
 def pictogram_path(name: str) -> Path | None:
-    """Pictograms from a downloaded update win over the ones shipped with the app."""
+    """Pictograms from a downloaded update win over the ones shipped with the app.
+    "usp:NN" names the imported USP pictogram NN (see usp.py)."""
     from .paths import user_dir
+    from . import usp
+    if name.startswith(usp.PREFIX):
+        return usp.image_path(name[len(usp.PREFIX):])
     for d in (user_dir() / "data" / "pictograms", user_dir() / "contrib" / "pictograms", PICTOGRAM_DIR):
         f = d / f"{name}.svg"
         if f.exists():
@@ -52,12 +56,28 @@ def _paint(p: QPainter, label: PlacedLabel, dpi: float) -> None:
         p.drawText(_grid(t.rect), text_flags(t.center), t.text)
     for pic in label.pictograms:
         f = pictogram_path(pic.name)
-        if f is not None:
+        if f is not None and f.suffix.lower() == ".svg":
             QSvgRenderer(str(f)).render(p, _grid(pic.rect))
+        elif f is not None:
+            _draw_image(p, QImage(str(f)), _grid(pic.rect))
         if pic.caption and pic.caption_rect is not None:
             p.setFont(make_font(pic.caption_pt, True))
             p.drawText(_grid(pic.caption_rect), int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop),
                        pic.caption)
+    p.restore()
+
+
+def _draw_image(p: QPainter, img: QImage, box: QRectF) -> None:
+    """Draw a picture whole and unchanged in shape: scaled to fit the box, centred, never cropped
+    or stretched (USP pictograms must keep their caption and copyright mark)."""
+    if img.isNull():
+        return
+    k = min(box.width() / img.width(), box.height() / img.height())
+    w, h = img.width() * k, img.height() * k
+    target = QRectF(box.x() + (box.width() - w) / 2, box.y() + (box.height() - h) / 2, w, h)
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+    p.drawImage(target, img)
     p.restore()
 
 

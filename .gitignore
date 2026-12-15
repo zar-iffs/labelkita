@@ -17,3 +17,11 @@ contrib/
 .labelkita/
 my-phrase-additions*.csv
 my-contributions*.zip
+
+# USP Pictograms are licensed to each user and must never be committed or shipped
+*.gif
+*.GIF
+*.eps
+*.EPS
+pictogif/
+pictoeps/

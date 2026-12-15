@@ -11,7 +11,7 @@ from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFileDialog, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
-                               QGridLayout, QMainWindow, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
+                               QGridLayout, QMainWindow, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 from ..layout import DoesNotFit, LabelSize, layout_labels
 from ..model import Language, Layout, ReadError, UnknownPhrases
@@ -19,6 +19,7 @@ from ..phis_reader import read_phis_pdf
 from ..phrases import PhraseTable
 from ..render import print_labels as _print_labels, render_preview
 from ..translate import build_labels
+from .. import usp
 from . import theme
 from .icons import icon
 from .logo import logo_icon, logo_pixmap
@@ -29,14 +30,150 @@ LANGS = [(Language.CHINESE, "中文", "Chinese"), (Language.TAMIL, "தமிழ
 LAYOUTS = [(Layout.STANDARD, "Standard", "Same label, translated"),
            (Layout.LOW_VISION, "Low vision", "Large print, 2 labels per medicine"),
            (Layout.HEARING, "Hearing impaired", "Pictures and short wording")]
+PICTO_SETS = [("ours", "LabelKita", ""), ("usp", "USP", "")]
+USP_NOTICE = (
+    "USP Pictograms are licensed by The United States Pharmacopeial Convention to each user, "
+    "free of charge. LabelKita cannot include them.\n\n"
+    "Before importing, accept the USP Pictogram License Agreement and download the GIF zip "
+    "from usp.org (USP Pictograms page).\n\n"
+    "LabelKita copies the images unchanged, with their caption and USP copyright mark, onto this "
+    "computer only. They must not be modified, shared, sold or used as the only instruction for "
+    "the patient.\n\n"
+    "Where USP has no pictogram for an instruction, the label gets words only.")
 SIZES = [(LabelSize.STANDARD_90x60, "9 × 6 cm", ""), (LabelSize.FISICIEN_80x60, "8 × 6 cm FiSiCien", "")]
 PREVIEW_RENDER_DPI = 300  # previews are drawn sharp once, then scaled to fit the window
 PREVIEW_MIN_W, PREVIEW_MAX_W = 260, 420  # card width range in screen points
-SIDEBAR_WIDTH = 350
+SIDEBAR_WIDTH = 390  # fits "Hearing impaired · Pictures and short wording" on one line at 100%
 PREFERRED_W, PREFERRED_H = 1320, 860
 MIN_W, MIN_H = 860, 560
 SMALL_SCREEN_W, SMALL_SCREEN_H = 1280, 760  # below this (after scaling) the window opens maximised
 EMPTY_TEXT = "Drop one MyPhIS label PDF to start."
+
+
+class OptionCard(QPushButton):
+    """A selectable card: title on the left, a short note on the right. When the two don't fit on
+    one line (long words, large Windows text scaling), the note moves under the title instead of
+    being cut off."""
+    MARGINS = (14, 9, 14, 9)
+
+    def __init__(self, title: str, sub: str = ""):
+        super().__init__()
+        self.setObjectName("Option")
+        self._grid = QGridLayout(self)
+        self._grid.setContentsMargins(*self.MARGINS)
+        self._grid.setHorizontalSpacing(10)
+        self._grid.setVerticalSpacing(1)
+        self.title_label = QLabel(title); self.title_label.setObjectName("OptionTitle")
+        self.sub_label = QLabel(sub) if sub else None
+        for w in (self.title_label, self.sub_label):
+            if w is not None:
+                w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        if self.sub_label is not None:
+            self.sub_label.setObjectName("OptionSub")
+        self.stacked = None
+        self._arrange(False)
+
+    def _arrange(self, stacked: bool) -> None:
+        # some scripts (Tamil) can measure narrower than they draw; never give the title less than it needs
+        self.title_label.setMinimumWidth(self._label_width(self.title_label))
+        if self.sub_label is None:
+            stacked = False
+        if stacked == self.stacked:
+            return
+        self.stacked = stacked
+        for w in (self.title_label, self.sub_label):
+            if w is not None:
+                self._grid.removeWidget(w)
+        self._grid.addWidget(self.title_label, 0, 0)
+        if self.sub_label is not None:
+            if stacked:
+                self._grid.addWidget(self.sub_label, 1, 0)
+                self.sub_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+                self._grid.setColumnStretch(1, 0)
+            else:
+                self._grid.addWidget(self.sub_label, 0, 1)
+                self.sub_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                self._grid.setColumnStretch(1, 1)
+        self._grid.invalidate()
+        self.updateGeometry()
+
+    def _label_width(self, w: QLabel | None) -> int:
+        if w is None:
+            return 0
+        w.ensurePolished()
+        return w.fontMetrics().horizontalAdvance(w.text()) + 4
+
+    def one_line_width(self) -> int:
+        l, _, r, _ = self.MARGINS
+        extra = (self._grid.horizontalSpacing() + self._label_width(self.sub_label)) if self.sub_label else 0
+        return l + r + 4 + self._label_width(self.title_label) + extra  # + 4 for the selected border
+
+    def resizeEvent(self, e):
+        group = self.parentWidget()
+        if isinstance(group, OptionGroup):
+            group.arrange_cards(e.size().width())  # all cards in a group switch together, so they line up
+        else:
+            self._arrange(self.one_line_width() > e.size().width())
+        super().resizeEvent(e)
+
+    def sizeHint(self) -> QSize:
+        h = self._grid.sizeHint().height()
+        return QSize(self.one_line_width(), max(42, h))
+
+    def minimumSizeHint(self) -> QSize:
+        l, _, r, _ = self.MARGINS
+        w = l + r + 4 + max(self._label_width(self.title_label), self._label_width(self.sub_label))
+        return QSize(w, self.sizeHint().height())
+
+
+class Toast(QFrame):
+    """A short message floating at the bottom of the sidebar. Good news fades away by itself;
+    problems stay until the pharmacist closes them or something changes."""
+    OK_SECONDS = 5
+
+    def __init__(self, parent: QWidget):
+        super().__init__(parent)
+        self.setObjectName("Toast")
+        h = QHBoxLayout(self); h.setContentsMargins(12, 9, 6, 9); h.setSpacing(6)
+        self.label = QLabel(""); self.label.setObjectName("Status"); self.label.setWordWrap(True)
+        h.addWidget(self.label, 1)
+        self.close_button = QPushButton("×"); self.close_button.setObjectName("ToastClose")
+        self.close_button.setFixedSize(24, 24); self.close_button.setToolTip("Close")
+        self.close_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.close_button.clicked.connect(self.hide)
+        h.addWidget(self.close_button, 0, Qt.AlignmentFlag.AlignTop)
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(22); shadow.setOffset(0, 4)
+        shadow.setColor(QColor(*map(int, theme.colors()["CARD_SHADOW"].split(","))))
+        self.setGraphicsEffect(shadow)
+        self._timer = QTimer(self); self._timer.setSingleShot(True); self._timer.timeout.connect(self.hide)
+        self.hide()
+
+    def show_message(self, text: str, kind: str) -> None:
+        for w in (self, self.label):
+            w.setProperty("kind", kind)
+            w.style().unpolish(w); w.style().polish(w)
+        self.label.setText(text)
+        self._timer.stop()
+        if not text:
+            self.hide()
+            return
+        if kind in ("ok", ""):
+            self._timer.start(int(self.OK_SECONDS * 1000))
+        self.show(); self.raise_()
+        self.place()
+
+    def place(self) -> None:
+        """Sit just above the print button, full sidebar width."""
+        host = self.parentWidget()
+        anchor = getattr(host, "toast_anchor", None)
+        if host is None or anchor is None:
+            return
+        w = host.width() - 32
+        h = self.heightForWidth(w) if self.hasHeightForWidth() else self.sizeHint().height()
+        h = max(h, self.sizeHint().height())
+        bottom = anchor.mapTo(host, anchor.rect().topLeft()).y() - 10
+        self.setGeometry(16, bottom - h, w, h)
 
 
 class OptionGroup(QWidget):
@@ -56,24 +193,11 @@ class OptionGroup(QWidget):
                 b = QPushButton(title)
                 b.setObjectName("Segment")
             else:
-                b = QPushButton()
-                b.setObjectName("Option")
-                inner = QHBoxLayout(b)
-                inner.setContentsMargins(14, 9, 14, 9)
-                inner.setSpacing(8)
-                tl = QLabel(title); tl.setObjectName("OptionTitle")
-                inner.addWidget(tl)
-                inner.addStretch()
-                if sub:
-                    sl = QLabel(sub); sl.setObjectName("OptionSub")
-                    sl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-                    inner.addWidget(sl)
-                for w in b.findChildren(QLabel):
-                    w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-                b.setMinimumHeight(42)
+                b = OptionCard(title, sub)
             b.setCheckable(True)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            b.setSizePolicy(QSizePolicy.Policy.Expanding,
+                            QSizePolicy.Policy.Fixed)
             self._group.addButton(b, i)
             lay.addWidget(b)
         self._group.button(0).setChecked(True)
@@ -88,6 +212,12 @@ class OptionGroup(QWidget):
 
     def currentIndex(self) -> int:
         return self._current
+
+    def arrange_cards(self, width: int) -> None:
+        cards = [b for b in self._group.buttons() if isinstance(b, OptionCard)]
+        stacked = any(c.one_line_width() > width for c in cards)
+        for c in cards:
+            c._arrange(stacked)
 
     def currentData(self):
         return self._values[self._current]
@@ -189,10 +319,12 @@ class MainWindow(QMainWindow):
         titles = QVBoxLayout(); titles.setSpacing(0)
         t = QLabel("LabelKita"); t.setObjectName("AppTitle")
         s_ = QLabel("Our label, for every patient: translated, large print, or pictures"); s_.setObjectName("AppSubtitle")
+        self.subtitle = s_
         titles.addWidget(t); titles.addWidget(s_)
         h.addLayout(titles)
         h.addStretch()
         badge = QLabel("Offline  ·  patient data stays on this computer"); badge.setObjectName("Badge")
+        self.badge = badge  # hidden on narrow windows so the subtitle has room (About says the same)
         h.addWidget(badge)
         h.addSpacing(8)
         self.help_button = _icon_button("help", "How this works & FAQ")
@@ -245,19 +377,37 @@ class MainWindow(QMainWindow):
         self.size_box.setCurrentIndex([s for s, *_ in SIZES].index(self.label_size))
         self.size_box.blockSignals(False)
         sv.addWidget(self.size_box)
+        sv.addSpacing(4)
+        sv.addWidget(_step(None, "Pictograms"))
+        self.picto_box = OptionGroup(PICTO_SETS, segmented=True)
+        self.pictogram_set = self._settings.get("pictogram_set", "ours")
+        if self.pictogram_set == "usp" and not usp.installed():
+            self.pictogram_set = "ours"
+        self._show_picto_set()
+        sv.addWidget(self.picto_box)
+        self.usp_button = QPushButton(); self.usp_button.setObjectName("Link")
+        self.usp_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.usp_button.clicked.connect(lambda: self.import_usp())
+        self._refresh_usp_button()
+        sv.addWidget(self.usp_button, 0, Qt.AlignmentFlag.AlignRight)
         sv.addStretch()
-        self.message = QLabel(EMPTY_TEXT); self.message.setObjectName("Status"); self.message.setWordWrap(True)
-        bottom.addWidget(self.message)
+        self.toast = Toast(side)
+        self.message = self.toast.label
+        self.message.setText(EMPTY_TEXT)
+        side.toast_anchor = None  # set below, once the print button exists
+        self._side = side
         self.print_button = QPushButton("  Print labels"); self.print_button.setObjectName("Primary")
         self.print_button.setIcon(icon("print", "#FFFFFF", 22)); self.print_button.setIconSize(QSize(22, 22))
         self.print_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.print_button.clicked.connect(self.print_labels)
         bottom.addWidget(self.print_button)
+        side.toast_anchor = self.print_button
         body.addWidget(side)
 
         self.lang_box.currentIndexChanged.connect(self.rebuild)
         self.layout_box.currentIndexChanged.connect(self.rebuild)
         self.size_box.currentIndexChanged.connect(lambda _: self.set_label_size(self.size_box.currentData()))
+        self.picto_box.currentIndexChanged.connect(lambda _: self.set_pictogram_set(self.picto_box.currentData()))
 
         # right: preview
         area = _glass()
@@ -265,15 +415,17 @@ class MainWindow(QMainWindow):
         top = QHBoxLayout()
         top.addWidget(_step("4", "Check and print"))
         self.preview_meta = QLabel(""); self.preview_meta.setObjectName("PreviewMeta")
+        self.preview_meta.setWordWrap(True); self.preview_meta.hide()
         self.select_all_button = QPushButton("Select all"); self.select_all_button.setObjectName("Link")
         self.select_none_button = QPushButton("Select none"); self.select_none_button.setObjectName("Link")
         self.select_all_button.clicked.connect(lambda: self.select_all(True))
         self.select_none_button.clicked.connect(lambda: self.select_all(False))
         for b_ in (self.select_all_button, self.select_none_button):
             b_.setCursor(Qt.CursorShape.PointingHandCursor); b_.hide()
-        top.addStretch(); top.addWidget(self.preview_meta); top.addSpacing(10)
+        top.addStretch()
         top.addWidget(self.select_all_button); top.addWidget(self.select_none_button)
         av.addLayout(top)
+        av.addWidget(self.preview_meta)  # own line, so it is never squeezed by the buttons
         self.unverified_banner = QLabel(
             "Contains a translation that is not yet verified. Check it with the patient if you can.")
         self.unverified_banner.setObjectName("Banner")
@@ -293,6 +445,7 @@ class MainWindow(QMainWindow):
         av.addWidget(self._scroll, 1)
         self._scroll.hide()
         self._scroll.viewport().installEventFilter(self)
+        side.installEventFilter(self)
         body.addWidget(area, 1)
 
         self.print_button.setEnabled(False)
@@ -324,10 +477,20 @@ class MainWindow(QMainWindow):
 
     # status line
     def _status(self, text: str, kind: str = "") -> None:
-        self.message.setText(text)
-        self.message.setProperty("kind", kind)
-        self.message.style().unpolish(self.message)
-        self.message.style().polish(self.message)
+        """Show a message above the print button. "ok" fades by itself; warnings and errors stay
+        until closed with × or replaced."""
+        self.toast.show_message(text, kind)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._fit_header()
+
+    def _fit_header(self) -> None:
+        fm_sub, fm_badge = self.subtitle.fontMetrics(), self.badge.fontMetrics()
+        # outer + header margins, logo, spacings and the four round buttons
+        fixed = 36 + 32 + 50 + 12 * 7 + 8 + 4 * 46
+        need = fixed + fm_sub.horizontalAdvance(self.subtitle.text()) + fm_badge.horizontalAdvance(self.badge.text())
+        self.badge.setVisible(self.width() >= need)
 
     # settings (no patient data)
     def _load_settings(self) -> dict:
@@ -352,6 +515,7 @@ class MainWindow(QMainWindow):
         self.setStyleSheet(css)
         for b in (self.skin_button, self.help_button, self.contribute_button, self.about_button):
             b.graphicsEffect().setColor(QColor(*map(int, theme.colors()["SHADOW"].split(","))))
+        self.toast.graphicsEffect().setColor(QColor(*map(int, theme.colors()["CARD_SHADOW"].split(","))))
         self._refresh_skin_button()
         ticks = [b.isChecked() for b in self.tick_boxes]
         self.rebuild()  # redraws the preview card shadows; keep the pharmacist's ticks
@@ -416,7 +580,8 @@ class MainWindow(QMainWindow):
         self.print_button.setEnabled(False)
         self.drop_zone.set_loaded(None)
         self.close_button.hide()
-        self._status(EMPTY_TEXT)
+        self.toast.show_message("", "")
+        self.message.setText(EMPTY_TEXT)
 
     def set_choice(self, lang: Language, layout: Layout) -> None:
         self.lang_box.blockSignals(True); self.layout_box.blockSignals(True)
@@ -434,7 +599,7 @@ class MainWindow(QMainWindow):
             return
         lang, layout = self.lang_box.currentData(), self.layout_box.currentData()
         try:
-            contents = build_labels(self._labels, lang, layout, self.table)
+            contents = build_labels(self._labels, lang, layout, self.table, self.pictogram_set)
         except UnknownPhrases as e:
             self._status(f"{len(e.missing)} item(s) need a translation before printing.", "warn")
             self._ask_unknown(e.missing)
@@ -456,6 +621,7 @@ class MainWindow(QMainWindow):
         self._scroll.show()
         self.unverified_banner.setVisible(any(p.unverified for p in self._placed))
         n_med, n_lab = len(self._labels), len(self._placed)
+        self.preview_meta.show()
         self.preview_meta.setText(f"{n_med} medicine{'s' if n_med != 1 else ''} · {n_lab} label"
                                   f"{'s' if n_lab != 1 else ''} · {self.size_box._group.checkedButton().text()}")
         self._status("Ready to print. Check the preview, and untick any label you don't need.", "ok")
@@ -507,6 +673,8 @@ class MainWindow(QMainWindow):
             self._preview_layout.addWidget(c, i // cols, i % cols)
 
     def eventFilter(self, obj, e):
+        if obj is getattr(self, "_side", None) and e.type() == QEvent.Type.Resize and self.toast.isVisible():
+            QTimer.singleShot(0, self.toast.place)
         if obj is self._scroll.viewport() and e.type() == QEvent.Type.Resize:
             QTimer.singleShot(0, self._reflow)
         return super().eventFilter(obj, e)
@@ -581,7 +749,7 @@ class MainWindow(QMainWindow):
             if w:
                 w.setParent(None)
                 w.deleteLater()
-        self.preview_meta.setText("")
+        self.preview_meta.setText(""); self.preview_meta.hide()
         self.tick_boxes = []
         if hasattr(self, "select_all_button"):
             self.select_all_button.hide(); self.select_none_button.hide()
@@ -602,6 +770,54 @@ class MainWindow(QMainWindow):
         from .contribute_dialog import ContributeDialog
         ContributeDialog(self.table, self).exec()
         self.rebuild()
+
+    # pictogram set: LabelKita's own, or the USP set this pharmacy imported itself
+    def _show_picto_set(self) -> None:
+        self.picto_box.blockSignals(True)
+        self.picto_box.setCurrentIndex([v for v, *_ in PICTO_SETS].index(self.pictogram_set))
+        self.picto_box.blockSignals(False)
+
+    def _refresh_usp_button(self) -> None:
+        self.usp_button.setText("Re-import USP set" if usp.installed() else "Import USP set…")
+        self.usp_button.setToolTip(f"USP Pictograms: {usp.LICENCE_URL}")
+
+    def set_pictogram_set(self, which: str) -> None:
+        if which == "usp" and not usp.installed() and not self.import_usp():
+            which = "ours"
+        self.pictogram_set = which
+        self._settings["pictogram_set"] = which
+        self._save_settings()
+        self._show_picto_set()
+        self.rebuild()
+
+    def _accept_usp_notice(self) -> bool:
+        box = QMessageBox(QMessageBox.Icon.Information, "Import USP pictograms", USP_NOTICE, parent=self)
+        ok = box.addButton("I accept, choose the zip", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        return box.clickedButton() is ok
+
+    def _choose_usp_zip(self) -> str:
+        path, _ = QFileDialog.getOpenFileName(self, "Choose the USP pictogram GIF zip", "", "Zip files (*.zip)")
+        return path
+
+    def import_usp(self) -> bool:
+        """Ask for the licence, then copy the USP GIFs onto this computer. True when the set is ready."""
+        if not self._accept_usp_notice():
+            return False
+        path = self._choose_usp_zip()
+        if not path:
+            return False
+        try:
+            n = usp.import_zip(Path(path))
+        except usp.ImportFailed as e:
+            self._status(str(e), "error")
+            return False
+        self._refresh_usp_button()
+        self._status(f"USP set imported ({n} pictograms), kept on this computer only.", "ok")
+        if self.pictogram_set == "usp":
+            self.rebuild()
+        return True
 
     def show_about(self) -> None:
         from .about_dialog import AboutDialog

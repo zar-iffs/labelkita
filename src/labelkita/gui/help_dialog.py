@@ -4,6 +4,8 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
+from .screenfit import resize_within_screen
+
 HOW = [
     ("Save the label from MyPhIS", "Print or save the patient's medicine labels as a PDF from MyPhIS, as you do today."),
     ("Drop it in", "Drag the PDF onto the window (one file at a time) or click the drop area to browse."),
@@ -43,7 +45,7 @@ class HelpDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("How this works & FAQ")
-        self.resize(620, 680)
+        resize_within_screen(self, 620, 680)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(20, 16, 20, 18)
         scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setObjectName("DialogScroll")
