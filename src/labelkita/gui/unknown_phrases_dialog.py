@@ -26,7 +26,7 @@ class UnknownPhrasesDialog(QDialog):
         lay = QVBoxLayout(self)
         langs = sorted({LANG_NAMES[l] for _, _, l in missing})
         intro = QLabel(
-            f"These words from the PhIS label are not in the phrase list yet for {', '.join(langs)}.\n"
+            f"These words from the MyPhIS label are not in the phrase list yet for {', '.join(langs)}.\n"
             "Only fill this in if you speak the language. Your entry is used straight away and is marked "
             "'not yet verified' until a verifier checks it.\n"
             "Never type patient names, IC numbers or other personal details here.")
@@ -35,7 +35,7 @@ class UnknownPhrasesDialog(QDialog):
         lay.addWidget(intro)
         box = QGroupBox("Translations")
         grid = QGridLayout(box)
-        for col, h in enumerate(["Type", "Malay (from PhIS)", "Translation", "Pictograms (optional)"]):
+        for col, h in enumerate(["Type", "Malay (from MyPhIS)", "Translation", "Pictograms (optional)"]):
             grid.addWidget(QLabel(f"<b>{h}</b>"), 0, col)
         self._edits: list[tuple[QLineEdit, QLineEdit]] = []
         for row, (kind, key, lang) in enumerate(missing, start=1):

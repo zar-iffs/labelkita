@@ -7,7 +7,7 @@ from reportlab.pdfgen import canvas
 
 FIX = Path(__file__).parent / "fixtures"
 
-# A fake label laid out like a real PhIS drug label (rows, fonts and sizes copied from one; all details invented).
+# A fake label laid out like a real MyPhIS drug label (rows, fonts and sizes copied from one; all details invented).
 PAGE_W, PAGE_H = 257, 169
 
 DEFAULT_LABEL = dict(
@@ -112,8 +112,8 @@ def make_pdf(tmp_path):
     return _make
 
 
-# The five labels of a real PhIS PDF (2026-12-03), with the patient, IC, reference number, clinic and
-# dates replaced. Drug wording, layout, fonts and positions are as PhIS printed them.
+# The five labels of a real MyPhIS PDF (2026-12-03), with the patient, IC, reference number, clinic and
+# dates replaced. Drug wording, layout, fonts and positions are as MyPhIS printed them.
 _REAL = dict(DEFAULT_LABEL, period="01/12/26-03/12/26 [3 hari]", printed="02/12/2026 09:30 AM")
 REAL_ANON_5_MEDS = [
     {**_REAL, "drug": ["Mixtard-30 100 IU/mL Penfill"], "dose": ["Suntik 1 unit 2 kali sehari"],

@@ -3,7 +3,7 @@ time or an X (adapted from the Malaysian pictogram study, Clinical Epidemiology 
 Health 2025).
 
 Shown only for tablets and capsules with a whole "n kali sehari" frequency, never for
-"bila perlu". If PhIS names the times (pagi, tengahari, petang, malam), those are ticked,
+"bila perlu". If MyPhIS names the times (pagi, tengahari, petang, malam), those are ticked,
 but only when their number matches the frequency; otherwise the default rule below is
 used. Anything unclear means no grid, never a guess.
 """
@@ -12,7 +12,7 @@ from __future__ import annotations
 from xml.sax.saxutils import escape
 
 TIMES = ("morning", "noon", "evening", "night")
-# Times ticked when PhIS gives only "n kali sehari" (confirmed by Zar, 2026-12-15).
+# Times ticked when MyPhIS gives only "n kali sehari" (confirmed by Zar, 2026-12-15).
 DEFAULT_RULE: dict[int, tuple[str, ...]] = {
     1: ("morning",),
     2: ("morning", "night"),

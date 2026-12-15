@@ -1,4 +1,4 @@
-"""Split a PhIS instruction into slots: dose, unit, times per day, and phrases to look up.
+"""Split a MyPhIS instruction into slots: dose, unit, times per day, and phrases to look up.
 
 Numbers are carried exactly as printed; they are never translated or recomputed.
 """

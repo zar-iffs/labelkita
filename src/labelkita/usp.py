@@ -22,7 +22,7 @@ PREFIX = "usp:"
 
 # LabelKita pictogram name -> USP pictogram number. Only close matches: a name missing here
 # has no USP pictogram (USP before/after food exist only as "1 hour"/"2 hours" versions,
-# which do not match the plain PhIS wording).
+# which do not match the plain MyPhIS wording).
 USP_MAP: dict[str, str] = {
     "with_food": "18",          # Take with meals
     "morning": "67",            # Take in the morning

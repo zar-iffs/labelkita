@@ -1,12 +1,12 @@
-"""Turn PhIS labels into the content of the new labels for a language and layout.
+"""Turn MyPhIS labels into the content of the new labels for a language and layout.
 
 Never guesses: any slot without an entry (or with an empty translation) for the
 chosen language is collected, and UnknownPhrases lists all of them at once.
-Numbers (dose, times per day, quantity, dates) are copied from PhIS verbatim.
+Numbers (dose, times per day, quantity, dates) are copied from MyPhIS verbatim.
 
 A translation of "-" means "print no words for this in the selected language": the
 pictograms (and their captions) carry it instead, and the small Malay original line
-still shows the PhIS wording so staff can check. Pictograms may carry a caption, written
+still shows the MyPhIS wording so staff can check. Pictograms may carry a caption, written
 "name[caption key]" in the table, e.g. "before_food[30 min]"; the caption is looked up
 as kind "caption" in the selected language.
 
@@ -104,7 +104,7 @@ class _Collector:
 
 
 def sentences(text: str) -> list[str]:
-    """Split PhIS notes into sentences to look up one by one ("Simpan dalam petisejuk (2-8 C). Jangan ...")."""
+    """Split MyPhIS notes into sentences to look up one by one ("Simpan dalam petisejuk (2-8 C). Jangan ...")."""
     out = []
     for part in re.split(r"(?<=\.)\s+", " ".join(text.split())):
         part = part.rstrip(". ").strip()
@@ -140,7 +140,7 @@ def _instruction(label: PhisLabel, c: _Collector) -> tuple[str, list[str]]:
 
 
 def _original(label: PhisLabel) -> str:
-    """The Malay wording as PhIS printed it, in small type so the pharmacist can check the translation."""
+    """The Malay wording as MyPhIS printed it, in small type so the pharmacist can check the translation."""
     return " · ".join(x for x in (label.dose_line, label.route, label.how_to_use, label.notes) if x)
 
 
@@ -150,7 +150,7 @@ def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
     c = _Collector(table, lang, required=not malay, use_usp=use_usp)
     sep = _SEP.get(lang, ", ")
 
-    if malay:  # Malay is the source: print it as PhIS wrote it, but still pick up pictograms
+    if malay:  # Malay is the source: print it as MyPhIS wrote it, but still pick up pictograms
         _instruction(label, c)
         for n in sentences(label.notes):
             c.get("phrase", n)
@@ -168,7 +168,7 @@ def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
             ind = c.get("indication", label.indication)
             tpl = c.get("template", "indication")
             indication = tpl.format(x=ind) if tpl and ind else ""
-        warning = label.warning  # Malay only, as PhIS printed it
+        warning = label.warning  # Malay only, as MyPhIS printed it
     patient = ("patient", label.patient_name)
     ids = ("ic_rn", label.ic_number)  # no reference number (MRN) or department
     facility = ("facility", label.facility)

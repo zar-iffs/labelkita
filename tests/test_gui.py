@@ -80,7 +80,7 @@ def test_does_not_fit_blocks_print(win, monkeypatch):
 
     def boom(c, size):
         raise DoesNotFit("drug")
-    monkeypatch.setattr("labelkita.gui.main_window.layout_label", boom)
+    monkeypatch.setattr("labelkita.gui.main_window.layout_labels", boom)
     win.open_pdf(FIX / "sample-3-meds.pdf")
     win.set_choice(Language.CHINESE, Layout.STANDARD)
     assert "too long" in win.message.text() and not win.print_button.isEnabled()
@@ -202,7 +202,7 @@ def test_help_dialog_has_how_it_works_and_faq(win, qtbot):
     from labelkita.gui.help_dialog import HelpDialog
     d = HelpDialog(win); qtbot.addWidget(d)
     text = d.all_text()
-    assert "How this works" in text and "FAQ" in text and "PhIS" in text and "verified" in text
+    assert "How this works" in text and "FAQ" in text and "MyPhIS" in text and "verified" in text
 
 
 def test_contribute_add_word(win, qtbot):

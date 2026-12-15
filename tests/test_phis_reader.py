@@ -23,7 +23,7 @@ def test_reads_all_fields_of_first_label():
     assert (l.warning, l.printed_at) == ("UBAT TERKAWAL JAUHI DARIPADA KANAK-KANAK", "02/12/2026 09:30 AM")
 
 
-# --- the five labels of a real PhIS PDF, anonymised -------------------------------------------
+# --- the five labels of a real MyPhIS PDF, anonymised -------------------------------------------
 
 REAL = FIX / "phis-real-anon-5-meds.pdf"
 

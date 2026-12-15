@@ -1,4 +1,4 @@
-"""Main window: open a PhIS PDF, choose language and layout, preview, print.
+"""Main window: open a MyPhIS PDF, choose language and layout, preview, print.
 
 Patient data stays in memory and is dropped when the document is closed.
 """
@@ -13,7 +13,7 @@ from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFileDialog, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
                                QGridLayout, QMainWindow, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
-from ..layout import DoesNotFit, LabelSize, layout_label
+from ..layout import DoesNotFit, LabelSize, layout_labels
 from ..model import Language, Layout, ReadError, UnknownPhrases
 from ..phis_reader import read_phis_pdf
 from ..phrases import PhraseTable
@@ -47,7 +47,7 @@ SIDEBAR_WIDTH = 390  # fits "Hearing impaired · Pictures and short wording" on 
 PREFERRED_W, PREFERRED_H = 1320, 860
 MIN_W, MIN_H = 860, 560
 SMALL_SCREEN_W, SMALL_SCREEN_H = 1280, 760  # below this (after scaling) the window opens maximised
-EMPTY_TEXT = "Drop one PhIS label PDF to start."
+EMPTY_TEXT = "Drop one MyPhIS label PDF to start."
 
 
 class OptionCard(QPushButton):
@@ -238,7 +238,7 @@ class DropZone(QFrame):
         v = QVBoxLayout(self)
         v.setContentsMargins(16, 14, 16, 14)
         v.setSpacing(2)
-        self.title = QLabel("Drop the PhIS label PDF here")
+        self.title = QLabel("Drop the MyPhIS label PDF here")
         self.title.setObjectName("DropTitle")
         self.hint = QLabel("or click to browse")
         self.hint.setObjectName("DropHint")
@@ -252,7 +252,7 @@ class DropZone(QFrame):
     def set_loaded(self, n: int | None) -> None:
         self.setProperty("loaded", n is not None)
         if n is None:
-            self.title.setText("Drop the PhIS label PDF here")
+            self.title.setText("Drop the MyPhIS label PDF here")
             self.hint.setText("or click to browse")
         else:
             self.title.setText(f"{n} medicine{'s' if n != 1 else ''} loaded")
@@ -355,7 +355,7 @@ class MainWindow(QMainWindow):
         side_v.addWidget(self._side_scroll, 1)
         bottom = QVBoxLayout(); bottom.setContentsMargins(20, 6, 20, 18); bottom.setSpacing(8)
         side_v.addLayout(bottom)
-        sv.addWidget(_step("1", "Drop the PhIS label"))
+        sv.addWidget(_step("1", "Drop the MyPhIS label"))
         self.drop_zone = DropZone()
         self.drop_zone.clicked.connect(self._choose_pdf)
         sv.addWidget(self.drop_zone)
@@ -543,7 +543,7 @@ class MainWindow(QMainWindow):
 
     # document
     def _choose_pdf(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Open PhIS label PDF", "", "PDF files (*.pdf)")
+        path, _ = QFileDialog.getOpenFileName(self, "Open MyPhIS label PDF", "", "PDF files (*.pdf)")
         if path:
             self.open_pdf(Path(path))
 
@@ -557,7 +557,7 @@ class MainWindow(QMainWindow):
             self._status("Please drop one PDF at a time (one patient), to avoid mixing up medicines.", "error")
             return
         if not files[0].lower().endswith(".pdf"):
-            self._status("That isn't a PDF. Drop the label PDF saved from PhIS.", "error")
+            self._status("That isn't a PDF. Drop the label PDF saved from MyPhIS.", "error")
             return
         self.open_pdf(Path(files[0]))
 
@@ -609,7 +609,7 @@ class MainWindow(QMainWindow):
                          "Nothing will be printed.", "error")
             return
         try:
-            self._placed = [layout_label(c, self.label_size) for c in contents]
+            self._placed = layout_labels(contents, self.label_size)
         except DoesNotFit as e:
             self._placed = []
             self._status(f"{e}. Try the 9 × 6 cm label or the standard layout.", "error")

@@ -299,3 +299,33 @@ def _layout(c: LabelContent, size: LabelSize) -> PlacedLabel:
         placed.append(PlacedText(r, t, QRectF(MARGIN, y, text_w, h), pt, st.bold, st.center))
         y += h + GAP
     return PlacedLabel(placed, pics, size, c.unverified)
+
+
+def layout_labels(contents: list[LabelContent], size: LabelSize) -> list[PlacedLabel]:
+    """Lay out every label. On a low vision pair, if the how-to-take label (2) is too full,
+    its notes move to label 1 (which has room) so the dose and instruction stay large."""
+    out: list[PlacedLabel] = []
+    i = 0
+    while i < len(contents):
+        c = contents[i]
+        nxt = contents[i + 1] if i + 1 < len(contents) else None
+        pair = (c.layout is Layout.LOW_VISION and nxt is not None and nxt.layout is Layout.LOW_VISION
+                and not any(r == "dose" for r, _ in c.lines) and any(r == "dose" for r, _ in nxt.lines))
+        if not pair:
+            out.append(layout_label(c, size))
+            i += 1
+            continue
+        try:
+            out += [layout_label(c, size), layout_label(nxt, size)]
+        except DoesNotFit:
+            notes = [(r, t) for r, t in nxt.lines if r == "notes"]
+            if not notes:
+                raise
+            first = list(c.lines)
+            at = next((k for k, (r, _) in enumerate(first) if r in ("instruction_ms", "quantity_date")), len(first))
+            first[at:at] = notes
+            second = [(r, t) for r, t in nxt.lines if r != "notes"]
+            out += [layout_label(replace(c, lines=first), size), layout_label(replace(nxt, lines=second), size)]
+        i += 2
+    return out
+

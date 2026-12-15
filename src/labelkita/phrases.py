@@ -1,4 +1,4 @@
-"""The phrase table: Malay PhIS wording -> translations, plain wording and pictograms.
+"""The phrase table: Malay MyPhIS wording -> translations, plain wording and pictograms.
 
 Two CSV files: the shipped master table (updated from GitHub releases) and a
 local table of entries pharmacists added at the counter. A verified master entry

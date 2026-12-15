@@ -152,7 +152,7 @@ def test_template_problem_messages():
     assert template_problem("dose_line", "{dose}{unit}{tpd} {")
 
 
-# --- the real PhIS labels (anonymised) ---------------------------------------------------------
+# --- the real MyPhIS labels (anonymised) ---------------------------------------------------------
 
 from labelkita.app import master_table_path  # noqa: E402
 from labelkita.translate import sentences  # noqa: E402
@@ -229,7 +229,7 @@ def test_dose_grid_default_rule_and_named_times():
     assert dose_grid("2", "biji", "2", []) == "2|||2"
     assert dose_grid("1", "kapsul", "3", []) == "1|1||1"
     assert dose_grid("1", "biji", "4", []) == "1|1|1|1"
-    assert dose_grid("1", "biji", "1", ["night"]) == "|||1"           # PhIS named the time
+    assert dose_grid("1", "biji", "1", ["night"]) == "|||1"           # MyPhIS named the time
     assert dose_grid("1", "biji", "2", ["night"]) == ""               # names don't match: no guess
     assert dose_grid("1", "biji", "2", ["as_needed"]) == ""
     assert dose_grid("1", "supp", "2", []) == ""                      # tablets and capsules only

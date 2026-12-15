@@ -6,7 +6,7 @@ from dataclasses import replace
 import pdfplumber
 import pytest
 
-from labelkita.layout import DoesNotFit, LabelSize, layout_label
+from labelkita.layout import DoesNotFit, LabelSize, layout_label, layout_labels
 from labelkita.model import Language, Layout
 from labelkita.phis_reader import read_phis_pdf
 from labelkita.phrases import MASTER_PATH, PhraseTable
@@ -210,9 +210,8 @@ def test_pictogram_captions_sit_under_their_pictogram(qapp, table, lang, layout)
 @pytest.mark.parametrize("lang", [Language.CHINESE, Language.TAMIL, Language.MALAY])
 def test_real_labels_fit_with_dose_grid(qapp, table, lang, layout):
     real = read_phis_pdf(FIX / "phis-real-anon-5-meds.pdf")
-    for size in [LabelSize.STANDARD_90x60]:  # 80x60 Tamil already fails without the grid (known)
-        for c in build_labels(real, lang, layout, table):
-            placed = layout_label(c, size)
+    for size in LabelSize:
+        for placed in layout_labels(build_labels(real, lang, layout, table), size):
             for t in placed.texts:
                 assert t.rect.bottom() <= size.height and t.rect.right() <= size.width
 
@@ -223,3 +222,12 @@ def test_caption_too_long_to_read_is_left_off(qapp, table):
     c = replace(c, captions={**c.captions, "before_food_30min": "a very long caption that cannot be read"})
     caps = {p.name: p.caption for p in layout_label(c, LabelSize.STANDARD_90x60).pictograms}
     assert caps["before_food_30min"] == "" and caps["refrigerate"] == "2-8°C"
+
+
+def test_low_vision_notes_move_to_label_one_only_when_label_two_is_full(qapp, table):
+    real = read_phis_pdf(FIX / "phis-real-anon-5-meds.pdf")
+    contents = build_labels([real[2]], Language.TAMIL, Layout.LOW_VISION, table)
+    roomy = layout_labels(contents, LabelSize.STANDARD_90x60)
+    assert "notes" in {t.role for t in roomy[1].texts} and "notes" not in {t.role for t in roomy[0].texts}
+    tight = layout_labels(contents, LabelSize.FISICIEN_80x60)
+    assert "notes" in {t.role for t in tight[0].texts} and "notes" not in {t.role for t in tight[1].texts}
