@@ -3,8 +3,9 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
-from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QGridLayout, QGroupBox, QLabel,
-                               QLineEdit, QVBoxLayout)
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QFrame, QGridLayout, QGroupBox, QLabel,
+                               QLineEdit, QScrollArea, QVBoxLayout, QWidget)
 
 from ..model import Language, PhraseEntry
 from ..phrases import PhraseTable, template_problem
@@ -52,7 +53,15 @@ class UnknownPhrasesDialog(QDialog):
             grid.addWidget(tr, row, 2)
             grid.addWidget(pics, row, 3)
             self._edits.append((tr, pics))
-        lay.addWidget(box)
+        # a PDF can have many new words: the list scrolls, so the name box and Save always stay on screen
+        scroll = QScrollArea(); scroll.setObjectName("DialogScroll"); scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        host = QWidget(); host.setObjectName("DialogHost")
+        hv = QVBoxLayout(host); hv.setContentsMargins(0, 0, 8, 0); hv.addWidget(box); hv.addStretch()
+        scroll.setWidget(host)
+        self._scroll = scroll
+        lay.addWidget(scroll, 1)
         form = QFormLayout()
         self.name_edit = QLineEdit()
         self.name_edit.textChanged.connect(self._validate)
@@ -68,7 +77,9 @@ class UnknownPhrasesDialog(QDialog):
         self.buttons.rejected.connect(self.reject)
         lay.addWidget(self.buttons)
         self._validate()
-        resize_within_screen(self, 780, self.sizeHint().height())
+        host.adjustSize()
+        need = self.sizeHint().height() - scroll.sizeHint().height() + host.sizeHint().height() + 4
+        resize_within_screen(self, 780, need)
 
     def items(self) -> list[tuple[str, str]]:
         return [(k, key) for k, key, _ in self._missing]
