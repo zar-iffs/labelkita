@@ -209,3 +209,19 @@ def test_usp_pictogram_is_as_wide_as_ours_and_keeps_its_shape(home, tmp_path, re
     for p in theirs.pictograms:
         assert abs(p.rect.height() / p.rect.width() - 220 / 170) < 0.01
         assert p.rect.width() >= min(q.rect.width() for q in ours.pictograms) - 1e-6
+
+
+def test_zooming_usp_labels_draws_the_gif_unchanged(home, tmp_path, qtbot):
+    """Zoom only redraws the preview bigger; the USP image itself is never edited or saved."""
+    from labelkita.model import Language, Layout
+    usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs()))
+    before = {p.name: p.read_bytes() for p in usp.usp_dir().iterdir()}
+    w = _window(qtbot, tmp_path)
+    w.pictogram_set = "usp"
+    w.open_pdf(FIX / "sample-3-meds.pdf")
+    w.set_choice(Language.CHINESE, Layout.HEARING)
+    assert w.preview_count() == 3
+    for z in (50, 400, None):
+        w.set_zoom(z)
+        assert not w._cards[0].preview_label.pixmap().isNull()
+    assert {p.name: p.read_bytes() for p in usp.usp_dir().iterdir()} == before
