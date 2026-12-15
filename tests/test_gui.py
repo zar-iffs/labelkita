@@ -424,3 +424,165 @@ def test_header_and_preview_title_not_cut(win, qtbot, size):
     assert _fits(win.subtitle) and _fits(win.preview_meta)
     if win.badge.isVisible():
         assert _fits(win.badge)
+
+
+# --- preview zoom (display only) ---------------------------------------------------------------
+
+def _shown(win, lang=Language.CHINESE, layout=Layout.STANDARD):
+    win.open_pdf(FIX / "sample-3-meds.pdf")
+    win.set_choice(lang, layout)
+
+
+def test_zoom_bar_appears_with_labels_and_starts_at_fit(win, qtbot):
+    win.resize(1320, 860); win.show(); qtbot.wait(30)
+    assert not win.zoom_bar.isVisible()
+    _shown(win); qtbot.wait(30)
+    assert win.zoom_bar.isVisible() and win.zoom_fit_button.isChecked()
+    assert win.zoom_label.text() == f"{win.zoom_percent()}%"
+    win.close_document()
+    assert not win.zoom_bar.isVisible()
+
+
+def test_zoom_buttons_step_through_levels_and_fit_returns(win, qtbot):
+    from labelkita.gui.main_window import ZOOM_STEPS
+    win.resize(1320, 860); win.show(); _shown(win); qtbot.wait(30)
+    fit = win.zoom_percent()
+    w0 = win._cards[0].preview_label.width()
+    win.zoom_in_button.click()
+    assert win.zoom_percent() == min(z for z in ZOOM_STEPS if z > fit)
+    assert not win.zoom_fit_button.isChecked() and win.zoom_label.text() == f"{win.zoom_percent()}%"
+    assert win._cards[0].preview_label.width() > w0
+    win.zoom_out_button.click(); win.zoom_out_button.click()
+    assert win.zoom_percent() < fit and win._cards[0].preview_label.width() < w0
+    win.zoom_fit_button.click(); qtbot.wait(50)
+    assert win.zoom_fit_button.isChecked()
+    assert abs(win._cards[0].preview_label.width() - w0) <= 8  # a scroll bar may come or go
+    assert win._cards[0].preview_label.width() <= win._scroll.viewport().width()
+
+
+def test_zoom_100_is_real_label_size_and_limits_hold(win):
+    from labelkita.gui.main_window import ZOOM_STEPS
+    _shown(win)
+    win.set_zoom(100)
+    assert abs(win._cards[0].preview_label.width() - 90 / 25.4 * 96) <= 1
+    for _ in range(20):
+        win.zoom_in()
+    assert win.zoom_percent() == ZOOM_STEPS[-1] and not win.zoom_in_button.isEnabled()
+    for _ in range(20):
+        win.zoom_out()
+    assert win.zoom_percent() == ZOOM_STEPS[0] and not win.zoom_out_button.isEnabled()
+
+
+def test_zoom_keyboard_shortcuts(win, qtbot):
+    from PySide6.QtCore import Qt
+    win.resize(1320, 860); win.show(); _shown(win)
+    win.activateWindow(); qtbot.waitActive(win); qtbot.wait(30)
+    fit = win.zoom_percent()
+    qtbot.keyClick(win, Qt.Key.Key_Plus, Qt.KeyboardModifier.ControlModifier)
+    assert win.zoom_percent() > fit
+    qtbot.keyClick(win, Qt.Key.Key_0, Qt.KeyboardModifier.ControlModifier)
+    assert win._zoom is None
+    qtbot.keyClick(win, Qt.Key.Key_Equal, Qt.KeyboardModifier.ControlModifier)  # + without Shift
+    assert win.zoom_percent() > fit
+    qtbot.keyClick(win, Qt.Key.Key_0, Qt.KeyboardModifier.ControlModifier)
+    qtbot.keyClick(win, Qt.Key.Key_Minus, Qt.KeyboardModifier.ControlModifier)
+    assert win.zoom_percent() < fit
+
+
+def _wheel(widget, dy, ctrl=True):
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QApplication
+    pos = QPointF(widget.width() / 2, widget.height() / 2)
+    mods = Qt.KeyboardModifier.ControlModifier if ctrl else Qt.KeyboardModifier.NoModifier
+    ev = QWheelEvent(pos, widget.mapToGlobal(pos), QPoint(), QPoint(0, dy), Qt.MouseButton.NoButton, mods,
+                     Qt.ScrollPhase.NoScrollPhase, False)
+    QApplication.sendEvent(widget, ev)
+
+
+def test_ctrl_wheel_zooms_and_plain_wheel_does_not(win, qtbot):
+    win.resize(1320, 860); win.show(); _shown(win); qtbot.wait(30)
+    vp = win._scroll.viewport()
+    fit = win.zoom_percent()
+    _wheel(vp, 120, ctrl=False)
+    assert win._zoom is None
+    _wheel(vp, 120)
+    assert win.zoom_percent() > fit
+    up = win.zoom_percent()
+    _wheel(vp, 40); _wheel(vp, 40)      # touchpad: small steps add up to one notch
+    assert win.zoom_percent() == up
+    _wheel(vp, 40)
+    assert win.zoom_percent() > up
+    _wheel(vp, -120)
+    assert win.zoom_percent() == up
+
+
+def test_zoom_is_remembered(win, qtbot, tmp_path):
+    _shown(win)
+    win.set_zoom(150)
+    table = PhraseTable.load(tmp_path / "master.csv", tmp_path / "local.csv")
+    w2 = MainWindow(table, tmp_path / "settings.json"); qtbot.addWidget(w2)
+    w2.open_pdf(FIX / "sample-3-meds.pdf")
+    assert w2.zoom_percent() == 150 and w2._cards[0].preview_label.width() == win._cards[0].preview_label.width()
+    w2.zoom_fit()
+    w3 = MainWindow(table, tmp_path / "settings.json"); qtbot.addWidget(w3)
+    assert w3._zoom is None
+
+
+def test_zoomed_preview_is_drawn_sharp_not_stretched(win):
+    """Past the 300 dpi drawing, the label is drawn again at the zoomed size instead of being blown up."""
+    from labelkita.gui.main_window import PREVIEW_RENDER_DPI
+    _shown(win)
+    win.set_zoom(400)
+    card = win._cards[0]
+    pm = card.preview_label.pixmap()
+    assert pm.width() > card.preview_image.width()
+    assert card.preview_hi.width() >= pm.width()
+    assert card.preview_hi.dotsPerMeterX() > round(PREVIEW_RENDER_DPI / 0.0254)
+
+
+def test_zoom_never_changes_printing_or_ticks(win, monkeypatch, tmp_path):
+    from labelkita.gui import main_window as mw
+    from labelkita.render import render_pdf_bytes, render_preview
+    _shown(win, layout=Layout.LOW_VISION)
+    before_png = [render_preview(p, 150) for p in win._placed]
+    import re
+    stamp = rb"D:\d{14}Z|\d{4}-\d\d-\d\dT[\d:]{8}[+-]\d\d:\d\d|uuid:[0-9a-f-]+|/ID \[[^]]*\]"  # time stamps and ids only
+    pdf = lambda: re.sub(stamp, b"", render_pdf_bytes(win._placed, win.label_size))
+    before_pdf = pdf()
+    win.tick_boxes[2].setChecked(False)
+    sent = []
+    monkeypatch.setattr(mw, "_print_labels", lambda placed, printer: sent.append(list(placed)))
+    monkeypatch.setattr(win, "choose_printer", lambda: object())
+    for z in (50, 250, 400, None):
+        win.set_zoom(z)
+        assert [b.isChecked() for b in win.tick_boxes] == [True, True, False, True, True, True]
+        assert [render_preview(p, 150) for p in win._placed] == before_png
+        assert pdf() == before_pdf
+        win.print_labels()
+        assert sent[-1] == [p for i, p in enumerate(win._placed) if i != 2]
+    win._cards[0].preview_label.mousePressEvent(None)  # clicking a zoomed label still ticks it
+    assert not win.tick_boxes[0].isChecked()
+
+
+def test_zoom_survives_language_layout_and_skin_changes(win, qtbot):
+    from labelkita.gui import theme
+    win.resize(1320, 860); win.show(); _shown(win); qtbot.wait(30)
+    win.set_zoom(200)
+    w = win._cards[0].preview_label.width()
+    win.set_choice(Language.TAMIL, Layout.HEARING)
+    assert win.zoom_percent() == 200 and win._cards[0].preview_label.width() == w
+    win.toggle_skin()
+    try:
+        assert "ZoomFit" in win.styleSheet() and win.zoom_percent() == 200
+    finally:
+        theme.set_current("glass")
+
+
+@pytest.mark.parametrize("size", [(860, 560), (1366, 728)])
+def test_zoom_bar_and_meta_not_cut(win, qtbot, size):
+    win.resize(*size); win.show(); _shown(win); qtbot.wait(30)
+    assert _fits(win.preview_meta) and _fits(win.zoom_label) and _fits(win.zoom_fit_button)
+    bar = win.zoom_bar
+    right = bar.mapTo(win, bar.rect().topRight()).x()
+    assert right <= win.width()

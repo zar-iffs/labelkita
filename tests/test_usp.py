@@ -191,3 +191,19 @@ def test_usp_labels_have_no_dose_grid(home, tmp_path):
     for c in build_labels(labels, Language.CHINESE, Layout.HEARING, t, "usp"):
         assert ROLE not in {r for r, _ in c.lines}
         assert all(p.startswith("usp:") for p in c.pictograms)
+
+
+def test_zooming_usp_labels_draws_the_gif_unchanged(home, tmp_path, qtbot):
+    """Zoom only redraws the preview bigger; the USP image itself is never edited or saved."""
+    from labelkita.model import Language, Layout
+    usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs()))
+    before = {p.name: p.read_bytes() for p in usp.usp_dir().iterdir()}
+    w = _window(qtbot, tmp_path)
+    w.pictogram_set = "usp"
+    w.open_pdf(FIX / "sample-3-meds.pdf")
+    w.set_choice(Language.CHINESE, Layout.HEARING)
+    assert w.preview_count() == 3
+    for z in (50, 400, None):
+        w.set_zoom(z)
+        assert not w._cards[0].preview_label.pixmap().isNull()
+    assert {p.name: p.read_bytes() for p in usp.usp_dir().iterdir()} == before

@@ -8,9 +8,9 @@ import json
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QPixmap
+from PySide6.QtGui import QColor, QKeySequence, QPixmap, QShortcut
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFileDialog, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QApplication, QBoxLayout, QButtonGroup, QCheckBox, QFileDialog, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
                                QGridLayout, QMainWindow, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 from ..layout import DoesNotFit, LabelSize, layout_labels
@@ -42,7 +42,11 @@ USP_NOTICE = (
     "Where USP has no pictogram for an instruction, the label gets words only.")
 SIZES = [(LabelSize.STANDARD_90x60, "9 × 6 cm", ""), (LabelSize.FISICIEN_80x60, "8 × 6 cm FiSiCien", "")]
 PREVIEW_RENDER_DPI = 300  # previews are drawn sharp once, then scaled to fit the window
-PREVIEW_MIN_W, PREVIEW_MAX_W = 260, 420  # card width range in screen points
+PREVIEW_MIN_W, PREVIEW_MAX_W = 260, 420  # card width range in screen points (Fit)
+# Preview zoom, display only: printing never looks at it. 100% = the label's real size on screen
+# (96 screen points per inch, which Windows display scaling then enlarges like everything else).
+ZOOM_STEPS = (50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400)
+SCREEN_PT_PER_MM = 96 / 25.4
 SIDEBAR_WIDTH = 390  # fits "Hearing impaired · Pictures and short wording" on one line at 100%
 PREFERRED_W, PREFERRED_H = 1320, 860
 MIN_W, MIN_H = 860, 560
@@ -425,7 +429,12 @@ class MainWindow(QMainWindow):
         top.addStretch()
         top.addWidget(self.select_all_button); top.addWidget(self.select_none_button)
         av.addLayout(top)
-        av.addWidget(self.preview_meta)  # own line, so it is never squeezed by the buttons
+        self._preview_area = area
+        meta_row = self._meta_row = QBoxLayout(QBoxLayout.Direction.LeftToRight); meta_row.setSpacing(10)
+        meta_row.addWidget(self.preview_meta, 1)  # own line, so it is never squeezed by Select all/none
+        self.zoom_bar = self._zoom_bar()
+        meta_row.addWidget(self.zoom_bar, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        av.addLayout(meta_row)
         self.unverified_banner = QLabel(
             "Contains a translation that is not yet verified. Check it with the patient if you can.")
         self.unverified_banner.setObjectName("Banner")
@@ -446,6 +455,17 @@ class MainWindow(QMainWindow):
         self._scroll.hide()
         self._scroll.viewport().installEventFilter(self)
         side.installEventFilter(self)
+        z = self._settings.get("preview_zoom", "fit")
+        self._zoom: int | None = z if z in ZOOM_STEPS else None  # None = fit the preview panel
+        self._wheel_delta = 0
+        # each key once: two shortcuts on the same key cancel each other out in Qt
+        for keys, slot in ((("Ctrl++", "Ctrl+="), self.zoom_in), (("Ctrl+-",), self.zoom_out),
+                           (("Ctrl+0",), self.zoom_fit)):
+            for k in keys:
+                sc = QShortcut(QKeySequence(k), self)
+                sc.setContext(Qt.ShortcutContext.WindowShortcut)
+                sc.activated.connect(slot)
+        self._refresh_zoom_bar()
         body.addWidget(area, 1)
 
         self.print_button.setEnabled(False)
@@ -624,6 +644,7 @@ class MainWindow(QMainWindow):
         self.preview_meta.show()
         self.preview_meta.setText(f"{n_med} medicine{'s' if n_med != 1 else ''} · {n_lab} label"
                                   f"{'s' if n_lab != 1 else ''} · {self.size_box._group.checkedButton().text()}")
+        self._refresh_zoom_bar()
         self._status("Ready to print. Check the preview, and untick any label you don't need.", "ok")
         self.select_all_button.show(); self.select_none_button.show()
         self._update_print_button()
@@ -645,15 +666,23 @@ class MainWindow(QMainWindow):
         self.print_button.setEnabled(n > 0)
 
     def _preview_width(self) -> tuple[int, int]:
-        """(columns, card width): two columns whenever the window is wide enough, cards scaled to fit."""
+        """(columns, card width). Fit: two columns whenever the window is wide enough, cards scaled to fit.
+        Zoomed: the card is zoom% of the label's real size, two columns if they fit, else one (scrolls)."""
         sp = self._preview_layout.spacing()
         avail = self._scroll.viewport().width() - 12
+        if self._zoom is not None:
+            width = round(self._label_width_mm() * SCREEN_PT_PER_MM * self._zoom / 100)
+            return (2 if 2 * width + sp <= avail else 1), width
         two = (avail - sp) // 2
         if two >= PREVIEW_MIN_W:
             return 2, min(PREVIEW_MAX_W, two)
         return 1, max(160, min(PREVIEW_MAX_W, avail))
 
     def _reflow(self) -> None:
+        self._layout_cards()
+        self._refresh_zoom_bar()
+
+    def _layout_cards(self) -> None:
         cards = getattr(self, "_cards", [])
         if not cards:
             return
@@ -661,22 +690,147 @@ class MainWindow(QMainWindow):
         if (cols, width) == getattr(self, "_cols", None) and self._preview_layout.count() == len(cards):
             return
         self._cols = (cols, width)
-        dpr = self.devicePixelRatioF()
         for c in cards:
             self._preview_layout.removeWidget(c)
-            lbl, base = c.preview_label, c.preview_image
-            pm = QPixmap.fromImage(base.scaledToWidth(round(width * dpr), Qt.TransformationMode.SmoothTransformation))
-            pm.setDevicePixelRatio(dpr)
-            lbl.setPixmap(pm)
-            lbl.setFixedSize(round(pm.width() / dpr), round(pm.height() / dpr))
+            self._set_card_image(c, width)
         for i, c in enumerate(cards):
             self._preview_layout.addWidget(c, i // cols, i % cols)
+        self._preview_host.adjustSize()
+
+    def _set_card_image(self, card: QWidget, width: int) -> None:
+        """Show the label `width` points wide. Shrinking uses the sharp 300 dpi drawing; when zoomed past
+        it, the label is drawn again at the zoomed resolution, so text never turns blurry."""
+        dpr = self.devicePixelRatioF()
+        px = round(width * dpr)
+        img = card.preview_image
+        if px > img.width():
+            hi = getattr(card, "preview_hi", None)
+            if hi is None or hi.width() < px:
+                dpi = px / (card.placed.size.width / 25.4)
+                hi = card.preview_hi = render_preview(card.placed, dpi)
+            img = hi
+        if img.width() != px:
+            img = img.scaledToWidth(px, Qt.TransformationMode.SmoothTransformation)
+        pm = QPixmap.fromImage(img)
+        pm.setDevicePixelRatio(dpr)
+        lbl = card.preview_label
+        lbl.setPixmap(pm)
+        lbl.setFixedSize(round(pm.width() / dpr), round(pm.height() / dpr))
+
+    # zoom (display only: never changes what is printed)
+    def _zoom_bar(self) -> QFrame:
+        bar = QFrame(); bar.setObjectName("ZoomBar")
+        h = QHBoxLayout(bar); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(4)
+
+        def btn(text: str, tip: str, slot, name="ZoomButton") -> QPushButton:
+            b = QPushButton(text); b.setObjectName(name); b.setToolTip(tip)
+            b.setCursor(Qt.CursorShape.PointingHandCursor); b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            b.clicked.connect(slot); h.addWidget(b)
+            return b
+
+        self.zoom_out_button = btn("\u2212", "Zoom out (Ctrl + minus, or Ctrl + mouse wheel)", self.zoom_out)
+        self.zoom_label = QLabel(); self.zoom_label.setObjectName("ZoomLevel")
+        self.zoom_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.zoom_label.setMinimumWidth(self.zoom_label.fontMetrics().horizontalAdvance("400%") + 14)
+        self.zoom_label.setToolTip("Preview size. 100% is about the real label size. Printing is not affected.")
+        h.addWidget(self.zoom_label)
+        self.zoom_in_button = btn("+", "Zoom in (Ctrl + plus, or Ctrl + mouse wheel)", self.zoom_in)
+        self.zoom_fit_button = btn("Fit", "Fit the labels to the preview (Ctrl + 0)", self.zoom_fit, "ZoomFit")
+        self.zoom_fit_button.setCheckable(True)
+        bar.hide()
+        return bar
+
+    def _label_width_mm(self) -> float:
+        return self._placed[0].size.width if self._placed else self.label_size.width
+
+    def zoom_percent(self) -> int:
+        """The zoom level shown to the user (in Fit mode, what Fit works out to)."""
+        if self._zoom is not None:
+            return self._zoom
+        shown = getattr(self, "_cols", None) or self._preview_width()  # what is on screen now
+        return round(shown[1] / (self._label_width_mm() * SCREEN_PT_PER_MM) * 100)
+
+    def set_zoom(self, zoom: int | None, anchor=None) -> None:
+        """zoom: a value from ZOOM_STEPS, or None to fit the preview panel. `anchor` is a point in the
+        scroll viewport that should stay over the same part of the labels (the mouse, for the wheel)."""
+        if zoom is not None:
+            zoom = min(ZOOM_STEPS, key=lambda z: abs(z - zoom))
+        if zoom == self._zoom:
+            return
+        bars = self._scroll.horizontalScrollBar(), self._scroll.verticalScrollBar()
+        vp = self._scroll.viewport()
+        ax, ay = (anchor.x(), anchor.y()) if anchor is not None else (vp.width() / 2, vp.height() / 2)
+        old_w, old_h = max(1, self._preview_host.width()), max(1, self._preview_host.height())
+        fx, fy = (bars[0].value() + ax) / old_w, (bars[1].value() + ay) / old_h
+        self._zoom = zoom
+        self._settings["preview_zoom"] = "fit" if zoom is None else zoom
+        self._save_settings()
+        self._reflow()
+
+        def restore():
+            bars[0].setValue(round(fx * self._preview_host.width() - ax))
+            bars[1].setValue(round(fy * self._preview_host.height() - ay))
+        restore()
+        QTimer.singleShot(0, restore)  # again once the scroll area has taken the new size
+
+    def zoom_in(self) -> None:
+        if self._cards_shown():
+            now = self.zoom_percent()
+            self.set_zoom(next((z for z in ZOOM_STEPS if z > now), ZOOM_STEPS[-1]))
+
+    def zoom_out(self) -> None:
+        if self._cards_shown():
+            now = self.zoom_percent()
+            self.set_zoom(next((z for z in reversed(ZOOM_STEPS) if z < now), ZOOM_STEPS[0]))
+
+    def zoom_fit(self) -> None:
+        self.set_zoom(None)
+
+    def _cards_shown(self) -> bool:
+        return bool(getattr(self, "_cards", []))
+
+    def _refresh_zoom_bar(self) -> None:
+        if not hasattr(self, "zoom_bar"):
+            return
+        shown = self._cards_shown()
+        self.zoom_bar.setVisible(shown)
+        if not shown:
+            return
+        # narrow window: the zoom buttons go under the medicine count rather than squeeze it
+        m = self._preview_area.layout().contentsMargins()
+        avail = self._preview_area.width() - m.left() - m.right()
+        need = (self.preview_meta.fontMetrics().horizontalAdvance(self.preview_meta.text())
+                + self._meta_row.spacing() + self.zoom_bar.sizeHint().width())
+        want = QBoxLayout.Direction.LeftToRight if need <= avail else QBoxLayout.Direction.TopToBottom
+        if self._meta_row.direction() != want:
+            self._meta_row.setDirection(want)
+        now = self.zoom_percent()
+        self.zoom_label.setText(f"{now}%")
+        self.zoom_fit_button.setChecked(self._zoom is None)
+        self.zoom_out_button.setEnabled(now > ZOOM_STEPS[0])
+        self.zoom_in_button.setEnabled(now < ZOOM_STEPS[-1])
+
+    def _wheel_zoom(self, e) -> bool:
+        """Ctrl + wheel zooms, one step per wheel notch (touchpads add up their small steps)."""
+        if not (e.modifiers() & Qt.KeyboardModifier.ControlModifier) or not self._cards_shown():
+            return False
+        self._wheel_delta += e.angleDelta().y()
+        while abs(self._wheel_delta) >= 120:
+            step = 1 if self._wheel_delta > 0 else -1
+            self._wheel_delta -= 120 * step
+            now = self.zoom_percent()
+            z = (next((z for z in ZOOM_STEPS if z > now), ZOOM_STEPS[-1]) if step > 0
+                 else next((z for z in reversed(ZOOM_STEPS) if z < now), ZOOM_STEPS[0]))
+            self.set_zoom(z, e.position().toPoint())
+        return True
 
     def eventFilter(self, obj, e):
         if obj is getattr(self, "_side", None) and e.type() == QEvent.Type.Resize and self.toast.isVisible():
             QTimer.singleShot(0, self.toast.place)
         if obj is self._scroll.viewport() and e.type() == QEvent.Type.Resize:
             QTimer.singleShot(0, self._reflow)
+        if obj is self._scroll.viewport() and e.type() == QEvent.Type.Wheel and self._wheel_zoom(e):
+            return True
         return super().eventFilter(obj, e)
 
     def _card(self, placed, i: int) -> QWidget:
@@ -692,14 +846,8 @@ class MainWindow(QMainWindow):
         self.tick_boxes.append(tick)
         v.addWidget(tick)
         lbl = QLabel()
-        base = render_preview(placed, PREVIEW_RENDER_DPI)
-        dpr = self.devicePixelRatioF()
-        width = self._preview_width()[1]
-        pm = QPixmap.fromImage(base.scaledToWidth(round(width * dpr), Qt.TransformationMode.SmoothTransformation))
-        pm.setDevicePixelRatio(dpr)
-        lbl.setPixmap(pm)
-        lbl.setFixedSize(round(pm.width() / dpr), round(pm.height() / dpr))
-        card.preview_label, card.preview_image = lbl, base
+        card.preview_label, card.preview_image, card.placed = lbl, render_preview(placed, PREVIEW_RENDER_DPI), placed
+        self._set_card_image(card, self._preview_width()[1])
         lbl.setStyleSheet("background:white; border-radius: 4px;")
         shadow = QGraphicsDropShadowEffect(lbl)
         shadow.setBlurRadius(28); shadow.setOffset(0, 6); shadow.setColor(QColor(*map(int, theme.colors()["CARD_SHADOW"].split(","))))
@@ -751,6 +899,7 @@ class MainWindow(QMainWindow):
                 w.deleteLater()
         self.preview_meta.setText(""); self.preview_meta.hide()
         self.tick_boxes = []
+        self._refresh_zoom_bar()
         if hasattr(self, "select_all_button"):
             self.select_all_button.hide(); self.select_none_button.hide()
         self.print_button.setText("  Print labels")
