@@ -179,7 +179,7 @@ def test_real_insulin_label_in_chinese(real, master):
     assert ("dose", "注射：每次1单位，每天2次") in c.lines
     assert ("instruction", "皮下（皮肤下面）") in c.lines
     assert ("notes", "饭前30分钟注射，存放在冰箱冷藏格（2-8 C），不可冷冻") in c.lines
-    assert c.pictograms == ["before_food"]
+    assert c.pictograms == ["inject_under_skin", "before_food"]
     ms = dict(c.lines)["instruction_ms"]
     assert "Suntik 1 unit 2 kali sehari" in ms and "Jangan Dibekukan." in ms
 
