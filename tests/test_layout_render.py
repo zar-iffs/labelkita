@@ -215,3 +215,11 @@ def test_real_labels_fit_with_dose_grid(qapp, table, lang, layout):
             placed = layout_label(c, size)
             for t in placed.texts:
                 assert t.rect.bottom() <= size.height and t.rect.right() <= size.width
+
+
+def test_caption_too_long_to_read_is_left_off(qapp, table):
+    insulin = read_phis_pdf(FIX / "phis-real-anon-5-meds.pdf")[0]
+    c = build_labels([insulin], Language.CHINESE, Layout.STANDARD, table)[0]
+    c = replace(c, captions={**c.captions, "before_food_30min": "a very long caption that cannot be read"})
+    caps = {p.name: p.caption for p in layout_label(c, LabelSize.STANDARD_90x60).pictograms}
+    assert caps["before_food_30min"] == "" and caps["refrigerate"] == "2-8°C"

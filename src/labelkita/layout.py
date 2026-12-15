@@ -87,7 +87,7 @@ LOW_VISION_SECOND = {**STYLES[Layout.LOW_VISION], "drug": Style(9, 7, bold=True)
 PICTO_MM = {Layout.STANDARD: 11.0, Layout.HEARING: 15.0, Layout.LOW_VISION: 15.0}
 PICTO_MIN_MM = 6.0
 CAPTION_PT = {Layout.STANDARD: 7.0, Layout.HEARING: 8.0, Layout.LOW_VISION: 10.0}
-CAPTION_MIN_PT = 4.5
+CAPTION_MIN_PT = 5.5  # below this a caption is left off rather than printed hard to read
 
 
 @dataclass(frozen=True)
@@ -191,11 +191,14 @@ def _with_breaks(role: str, text: str, pt: float, bold: bool, width_mm: float) -
     return text.replace("，", "，\n").replace(", ", ",\n")
 
 
-def _caption_fit(text: str, layout: Layout, width_mm: float) -> tuple[float, float]:
-    """Largest caption size (pt) that fits on one line under a pictogram, and its height in mm."""
+def _caption_fit(text: str, layout: Layout, width_mm: float) -> tuple[float, float] | None:
+    """Largest caption size (pt) that fits on one line under a pictogram, and its height in mm;
+    None if even the smallest readable size doesn't fit (the caption is then left off)."""
     pt = CAPTION_PT[layout]
     while pt > CAPTION_MIN_PT and _width_mm(text, pt, True) > width_mm:
         pt -= STEP
+    if _width_mm(text, pt, True) > width_mm:
+        return None
     fm = QFontMetricsF(make_font(pt, True), _device())
     return pt, fm.height() / (MEASURE_DPI / 25.4)
 
@@ -206,10 +209,11 @@ def _place_pictograms(c: LabelContent, size: LabelSize, avail_h: float) -> tuple
     names = c.pictograms
     n = len(names)
     caps = [c.captions.get(name, "") for name in names]
-    cap_h = {name: _caption_fit(cap, c.layout, PICTO_MM[c.layout])[1] for name, cap in zip(names, caps) if cap}
-    extra = sum(cap_h.values())
+    fits = [_caption_fit(cap, c.layout, PICTO_MM[c.layout]) if cap else None for cap in caps]
+    extra = sum(f[1] for f in fits if f)
     s = min(PICTO_MM[c.layout], (avail_h - extra - PICTO_GAP * (n - 1)) / n)
     s = max(s, PICTO_MIN_MM)
+    caps = [cap if cap and _caption_fit(cap, c.layout, s) else "" for cap in caps]
     # fill columns top to bottom
     columns: list[list[int]] = [[]]
     y = 0.0
@@ -230,7 +234,7 @@ def _place_pictograms(c: LabelContent, size: LabelSize, avail_h: float) -> tuple
             rect = QRectF(x, y, s, s)
             y += s
             if caps[i]:
-                pt, h = _caption_fit(caps[i], c.layout, s)
+                pt, h = _caption_fit(caps[i], c.layout, s)  # type: ignore[misc]
                 out.append(PlacedPictogram(names[i], rect, caps[i], QRectF(x - PICTO_GAP / 2, y, s + PICTO_GAP, h), pt))
                 y += h
             else:
