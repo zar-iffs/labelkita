@@ -50,12 +50,12 @@ class ContributeDialog(QDialog):
         self.kind_box = QComboBox()
         for k, label in self.KINDS:
             self.kind_box.addItem(label, k)
-        self.key_edit = QLineEdit(); self.key_edit.setPlaceholderText("Malay, exactly as printed by PhIS")
+        self.key_edit = QLineEdit(); self.key_edit.setPlaceholderText("Malay, exactly as printed by MyPhIS")
         self.zh_edit, self.ta_edit, self.sem_edit = QLineEdit(), QLineEdit(), QLineEdit()
         self.plain_edit = QLineEdit(); self.plain_edit.setPlaceholderText("Optional: short plain Malay")
         self.picto_edit = QLineEdit(); self.picto_edit.setPlaceholderText("Optional, e.g. after_food, night")
         self.name_edit = QLineEdit()
-        for label, w in (("Type", self.kind_box), ("Malay (PhIS)", self.key_edit), ("Chinese", self.zh_edit),
+        for label, w in (("Type", self.kind_box), ("Malay (MyPhIS)", self.key_edit), ("Chinese", self.zh_edit),
                          ("Tamil", self.ta_edit), ("Semai", self.sem_edit), ("Plain Malay", self.plain_edit),
                          ("Pictograms", self.picto_edit), ("Your name", self.name_edit)):
             f.addRow(label, w)

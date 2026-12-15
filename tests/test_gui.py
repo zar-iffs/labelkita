@@ -202,7 +202,7 @@ def test_help_dialog_has_how_it_works_and_faq(win, qtbot):
     from labelkita.gui.help_dialog import HelpDialog
     d = HelpDialog(win); qtbot.addWidget(d)
     text = d.all_text()
-    assert "How this works" in text and "FAQ" in text and "PhIS" in text and "verified" in text
+    assert "How this works" in text and "FAQ" in text and "MyPhIS" in text and "verified" in text
 
 
 def test_contribute_add_word(win, qtbot):

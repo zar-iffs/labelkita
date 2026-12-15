@@ -1,6 +1,6 @@
-"""Read PhIS drug label PDFs (one label per page) into PhisLabel objects.
+"""Read MyPhIS drug label PDFs (one label per page) into PhisLabel objects.
 
-The PhIS label prints no field names, so each line is recognised by its font
+The MyPhIS label prints no field names, so each line is recognised by its font
 (size and weight) and its order on the label:
 
     bold 7     clinic name and phone
@@ -13,7 +13,7 @@ The PhIS label prints no field names, so each line is recognised by its font
     bold 6     warning | print date and time
 
 Every line must be placed. Any line the reader does not recognise stops the
-read with the page and the line named, so nothing on the PhIS label is ever
+read with the page and the line named, so nothing on the MyPhIS label is ever
 silently dropped and a partial label is never printed.
 """
 from __future__ import annotations
@@ -99,7 +99,7 @@ def _read_page(page_no: int, page) -> PhisLabel:
     if not rows:
         raise ReadError(f"page {page_no}: no readable text (is this a scanned image?)")
     if len(rows) < 5:
-        raise ReadError(f"page {page_no}: too little text to be a PhIS label")
+        raise ReadError(f"page {page_no}: too little text to be a MyPhIS label")
     i = 0
 
     def unexpected(r: _Row) -> ReadError:

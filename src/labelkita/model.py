@@ -7,24 +7,24 @@ from enum import Enum
 
 @dataclass(frozen=True)
 class PhisLabel:
-    """One PhIS drug label (one PDF page), field by field, exactly as printed."""
+    """One MyPhIS drug label (one PDF page), field by field, exactly as printed."""
     page: int
     facility: str            # clinic name and phone, top line
     patient_name: str
-    ref_no: str              # PhIS reference number printed under the name
+    ref_no: str              # MyPhIS reference number printed under the name
     clinic: str              # e.g. "Klinik Pesakit Luar"
-    ic_number: str           # as printed (PhIS masks most digits)
+    ic_number: str           # as printed (MyPhIS masks most digits)
     drug: str
     dose_line: str           # e.g. "Ambil 1 biji 2 kali sehari"
-    route: str               # e.g. "Dibawah Kulit"; "" when PhIS prints "-"
+    route: str               # e.g. "Dibawah Kulit"; "" when MyPhIS prints "-"
     how_to_use: str          # e.g. "Sila ambil ubat SELEPAS makan"; "" when absent
     notes: str               # cautions such as storage; "" when absent
-    indication: str          # "" when PhIS prints "-"
+    indication: str          # "" when MyPhIS prints "-"
     period: str              # e.g. "08/07/25-11/07/25 [3 hari]"
     quantity: str            # e.g. "30 biji"
     price: str               # e.g. "RM12.00"; "" when absent
     warning: str             # e.g. "UBAT TERKAWAL JAUHI DARIPADA KANAK-KANAK"
-    printed_at: str          # PhIS print date and time
+    printed_at: str          # MyPhIS print date and time
 
 
 @dataclass(frozen=True)
@@ -82,7 +82,7 @@ class LabelContent:
 
 
 class ReadError(Exception):
-    """A PhIS PDF could not be read. The message names the page and the field."""
+    """A MyPhIS PDF could not be read. The message names the page and the field."""
 
 
 class UnknownPhrases(Exception):

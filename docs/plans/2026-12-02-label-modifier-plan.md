@@ -2,32 +2,32 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A portable, offline Windows app that turns a PhIS label PDF into translated (Chinese, Tamil, Semai) and/or accessible (low vision, hearing impaired) labels and prints them on the existing 9 x 6 cm label printer.
+**Goal:** A portable, offline Windows app that turns a MyPhIS label PDF into translated (Chinese, Tamil, Semai) and/or accessible (low vision, hearing impaired) labels and prints them on the existing 9 x 6 cm label printer.
 
-**Architecture:** Read the PhIS PDF's text by field labels, split each instruction into slots (dose, unit, frequency, timing, indication), look each slot up in a pharmacist-maintained phrase table, then lay out and render the new label(s) with Qt, which also provides the GUI, preview and printing. Phrase data updates come from a GitHub release; patient data never leaves memory.
+**Architecture:** Read the MyPhIS PDF's text by field labels, split each instruction into slots (dose, unit, frequency, timing, indication), look each slot up in a pharmacist-maintained phrase table, then lay out and render the new label(s) with Qt, which also provides the GUI, preview and printing. Phrase data updates come from a GitHub release; patient data never leaves memory.
 
 **Tech Stack:** Python 3.12, pdfplumber (read PDF), PySide6 (GUI, text shaping for Chinese/Tamil, PDF/print output, SVG pictograms), Noto Sans / Noto Sans SC / Noto Sans Tamil fonts (bundled, OFL), pytest + pytest-qt, PyInstaller (portable folder build).
 
 **Spec:** `/mnt/project-files/plans/2026-12-02-label-modifier-design.md`
 
-**Test input:** `/mnt/project-files/samples/sample-patient-3-medications.pdf` (copied into the repo as `tests/fixtures/sample-3-meds.pdf`). Fake data in a PhIS-like layout: 3 pages, one label per page, 255.1 x 170.1 pt (90 x 60 mm), selectable text.
+**Test input:** `/mnt/project-files/samples/sample-patient-3-medications.pdf` (copied into the repo as `tests/fixtures/sample-3-meds.pdf`). Fake data in a MyPhIS-like layout: 3 pages, one label per page, 255.1 x 170.1 pt (90 x 60 mm), selectable text.
 
 ## Global Constraints
 
 - Fully offline. The only network call is the user-triggered "Check for updates", and it never sends patient data.
 - Patient data held in memory only. No patient data in files, temp files, logs or crash reports. Rendering for print/preview stays in memory.
-- The output label replaces the PhIS label: every PhIS field appears on the output (for low vision, across labels 1 and 2 together).
+- The output label replaces the MyPhIS label: every MyPhIS field appears on the output (for low vision, across labels 1 and 2 together).
 - Label size 90 x 60 mm by default; 80 x 60 mm for FiSiCien printers (a setting).
 - Never guess a translation. Any slot missing from the phrase table blocks printing until a pharmacist adds an entry.
-- Doses, counts, frequencies, quantities and dates on the output must equal the PhIS values exactly.
-- Drug names are copied unchanged from PhIS.
+- Doses, counts, frequencies, quantities and dates on the output must equal the MyPhIS values exactly.
+- Drug names are copied unchanged from MyPhIS.
 - Braille and fully blind patients are out of scope.
 - Portable app: runs from a folder with no installer and no admin rights.
 - Languages: Malay (source), Chinese (Simplified), Tamil, Semai (Latin script). Layouts: standard, low vision (2 labels per drug), hearing impaired. Any language combines with any layout.
 
 ## Review Focus
 
-1. **A real PhIS PDF that differs from the sample** (other wording, extra lines, a wrapped drug name, a field missing). Expected: the app names the label and the field it couldn't read and refuses to print that label. Never a partial label. Pinned in Task 1.
+1. **A real MyPhIS PDF that differs from the sample** (other wording, extra lines, a wrapped drug name, a field missing). Expected: the app names the label and the field it couldn't read and refuses to print that label. Never a partial label. Pinned in Task 1.
 2. **Instructions outside the simple pattern** ("Ambil ½ biji…", "Ambil 5 ml…", "Ambil 2 biji 3 kali sehari", "bila perlu", or an extra free-text line). Expected: numbers carried exactly; any wording not in the table is asked about, not dropped. Pinned in Task 2.
 3. **Text too long for the label** (long drug name, Tamil instructions in large print). Expected: text shrinks to a set minimum size; below that the app warns and won't print. Never clipped or overlapping. Pinned in Task 4.
 4. **A PDF with several labels where only some phrases are unknown.** Expected: all unknown phrases across all labels are collected and asked about in one go before anything prints. Pinned in Task 3.
@@ -41,7 +41,7 @@
 labelkita/
   src/labelkita/
     model.py          # dataclasses shared by all tasks
-    phis_reader.py    # PhIS PDF -> list[PhisLabel]
+    phis_reader.py    # MyPhIS PDF -> list[PhisLabel]
     instruction.py    # instruction text -> InstructionSlots
     phrases.py        # phrase table load/merge/lookup/add/export
     translate.py      # PhisLabel + language + layout -> list[LabelContent]
@@ -78,7 +78,7 @@ class PhisLabel:
 
 @dataclass(frozen=True)
 class InstructionSlots:
-    dose: str        # "1", "½", "5" exactly as in PhIS
+    dose: str        # "1", "½", "5" exactly as in MyPhIS
     unit: str        # "biji", "ml", "sudu", ...
     times_per_day: str | None   # "2"; None for e.g. "bila perlu"
     phrases: list[str]          # remaining phrases to look up, e.g. ["selepas makan"]
@@ -109,7 +109,7 @@ class UnknownPhrases(Exception):
 
 ---
 
-### Task 1: Repo, model and PhIS PDF reader
+### Task 1: Repo, model and MyPhIS PDF reader
 
 **Files:**
 - Create: `pyproject.toml`, `src/labelkita/model.py`, `src/labelkita/phis_reader.py`, `tests/test_phis_reader.py`, `tests/fixtures/sample-3-meds.pdf`, `.gitignore`, `README.md`
@@ -150,7 +150,7 @@ def test_wrapped_drug_name_is_joined(tmp_path):            # Review Focus 1
 - [ ] **Step 3: Run** `pytest tests/test_phis_reader.py -v`. Expected: FAIL (import error).
 - [ ] **Step 4: Implement `read_phis_pdf`.** Group words into lines by `top` (pdfplumber `extract_words`). Locate fields by their labels (`Nama:`, `No. KP:`, `RN:`, `Kuantiti:`, `Tarikh:`, `Disediakan oleh:`, `Untuk `), not by coordinates. Facility = first line, address = second. Drug = the bold lines between the patient block and the first line starting `Ambil`; instruction lines = from `Ambil` up to the `Untuk` line; warning = last line. Never read patient data from or to disk other than the input path.
 - [ ] **Step 5: Run** `pytest tests/test_phis_reader.py -v`. Expected: PASS.
-- [ ] **Step 6: Commit** `feat: read PhIS label PDFs into structured labels`.
+- [ ] **Step 6: Commit** `feat: read MyPhIS label PDFs into structured labels`.
 
 ### Task 2: Instruction slots
 
@@ -289,7 +289,7 @@ def test_render_writes_no_files(tmp_path, monkeypatch): ...   # chdir tmp_path, 
 - Consumes: everything above.
 - Produces: `main() -> int` (entry point `labelkita`).
 
-Screen: "Open PhIS PDF" button (also drag and drop) → language dropdown (Malay, 中文, தமிழ், Semai) → layout dropdown (Standard, Low vision, Hearing impaired) → label size setting → real-size previews of every output label, with a yellow "Contains unverified translation" banner when needed → "Print" (Windows print dialog, remembers the last printer). When `build_labels` raises `UnknownPhrases`, the dialog lists each missing item with the Malay text and an input for the translation and pictograms, plus "Your name". Saving calls `add_local` and rebuilds. Closing the PDF clears all patient data from memory.
+Screen: "Open MyPhIS PDF" button (also drag and drop) → language dropdown (Malay, 中文, தமிழ், Semai) → layout dropdown (Standard, Low vision, Hearing impaired) → label size setting → real-size previews of every output label, with a yellow "Contains unverified translation" banner when needed → "Print" (Windows print dialog, remembers the last printer). When `build_labels` raises `UnknownPhrases`, the dialog lists each missing item with the Malay text and an input for the translation and pictograms, plus "Your name". Saving calls `add_local` and rebuilds. Closing the PDF clears all patient data from memory.
 
 - [ ] **Step 1: Write failing tests** with pytest-qt: opening the fixture shows 3 previews; switching to low vision shows 6; an unknown Semai phrase opens the dialog, filling it in enables Print; a `ReadError` shows the message and Print stays disabled; closing the document empties the preview list.
 - [ ] **Step 2: Run** `pytest tests/test_gui.py -v`. Expected: FAIL.

@@ -5,14 +5,14 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 HOW = [
-    ("Save the label from PhIS", "Print or save the patient's medicine labels as a PDF from PhIS, as you do today."),
+    ("Save the label from MyPhIS", "Print or save the patient's medicine labels as a PDF from MyPhIS, as you do today."),
     ("Drop it in", "Drag the PDF onto the window (one file at a time) or click the drop area to browse."),
     ("Choose language and layout", "Chinese, Tamil or Semai. Standard keeps the usual label; Low vision prints two "
      "large-print labels per medicine (what it is, then how to take it); Hearing impaired uses pictures and "
      "short wording."),
     ("Check the preview", "Every label is shown at about real size. The small Malay line lets you check the "
      "translation against the original."),
-    ("Print", "Print straight to the label printer. The new label replaces the PhIS label."),
+    ("Print", "Print straight to the label printer. The new label replaces the MyPhIS label."),
 ]
 
 FAQ = [
@@ -26,13 +26,13 @@ FAQ = [
      "and the yellow note reminds you to check it with the patient."),
     ("Why was my PDF refused?",
      "If any line on the label isn't recognised, the whole PDF is refused so nothing is dropped from the "
-     "label. Use the PhIS label for that patient and tell the phrase list keeper."),
+     "label. Use the MyPhIS label for that patient and tell the phrase list keeper."),
     ("Why one PDF at a time?",
      "To avoid mixing up patients. Drop or open one patient's PDF, print, then the next."),
     ("A label says the text is too long. What now?",
      "Try the 9 × 6 cm label or the Standard layout. The app shrinks text to a safe minimum and never cuts it off."),
     ("How do I add words or pictograms?",
-     "Use Contribute (the pen icon). Add the Malay wording exactly as PhIS prints it, with its translation, "
+     "Use Contribute (the pen icon). Add the Malay wording exactly as MyPhIS prints it, with its translation, "
      "then export your contributions and send the file to the phrase list keeper."),
     ("What about fully blind patients?",
      "Keep using the LUMOKU QR label for now."),

@@ -13,9 +13,9 @@ The goal is a label the patient understands **by looking at it**, with no phone 
 
 ## What it does
 
-1. The pharmacist saves the label PDF from **PhIS** as they do today.
+1. The pharmacist saves the label PDF from **MyPhIS** as they do today.
 2. They open it in an **offline desktop tool** and pick the patient's need: Chinese, Tamil, Semai, low vision, or hearing impaired.
-3. The tool rebuilds the label(s) with everything the PhIS label has (patient details, drug, strength, dose, frequency, timing, indication, pharmacy details) and shows a preview.
+3. The tool rebuilds the label(s) with everything the MyPhIS label has (patient details, drug, strength, dose, frequency, timing, indication, pharmacy details) and shows a preview.
 4. The pharmacist checks the preview and prints straight to the label printer.
 
 Nothing leaves the PC. No internet is needed at any point (PDPA).
@@ -24,7 +24,7 @@ Nothing leaves the PC. No internet is needed at any point (PDPA).
 
 Label size is the same as LUMOKU: **9 x 6 cm** (8 x 6 cm on FiSiCien printers).
 
-The new label **replaces** the PhIS label (no double-labelling), so every field on the PhIS label must appear on the output. For low vision, labels 1 and 2 together carry all PhIS fields.
+The new label **replaces** the MyPhIS label (no double-labelling), so every field on the MyPhIS label must appear on the output. For low vision, labels 1 and 2 together carry all MyPhIS fields.
 
 **Needs can combine.** The pharmacist picks a language (Malay, Chinese, Tamil, Semai, more later) and, independently, an accessibility layout (standard, low vision, hearing impaired). E.g. Chinese + low vision gives two large-print labels in Chinese.
 
@@ -37,19 +37,19 @@ The new label **replaces** the PhIS label (no double-labelling), so every field 
 | Hearing impaired | Reads at a glance: pictograms plus short, plain wording. No QR, no phone. |
 | Fully blind | Out of scope for now. Pharmacist keeps using the LUMOKU QR. |
 
-Braille is excluded (already tested by KKM). Drug names stay as in PhIS (generic names are not translated).
+Braille is excluded (already tested by KKM). Drug names stay as in MyPhIS (generic names are not translated).
 
 ## Approaches considered
 
-- **A. Approved phrase list (chosen).** PhIS instructions come from a fixed set of Malay phrases. The tool holds a table mapping each phrase (and each frequency, timing and indication term) to Chinese, Tamil, Semai, a plain short version, and pictogram(s). A pharmacist checks each entry once. Output is predictable and auditable. If the tool meets a phrase not in the table it **stops and asks**, and never guesses.
+- **A. Approved phrase list (chosen).** MyPhIS instructions come from a fixed set of Malay phrases. The tool holds a table mapping each phrase (and each frequency, timing and indication term) to Chinese, Tamil, Semai, a plain short version, and pictogram(s). A pharmacist checks each entry once. Output is predictable and auditable. If the tool meets a phrase not in the table it **stops and asks**, and never guesses.
 - **B. Offline machine translation.** Handles any wording, but can occasionally get a dose or timing wrong, and the pharmacist often can't read the result to check it. Heavier install. Rejected for now; may be added later only for rare free-text notes, clearly marked.
-- **C. Edit the PhIS PDF in place.** Rejected: large print and two-label layouts don't fit the original label.
+- **C. Edit the MyPhIS PDF in place.** Rejected: large print and two-label layouts don't fit the original label.
 
 Zar picked A because a wrongly translated dose is the failure that matters most.
 
 ## Key parts
 
-1. **PDF reader.** Extracts the fields from a PhIS label PDF. PhIS labels have a fixed layout, so a layout-based parser is expected to work. If the PDF has no selectable text, OCR would be needed (to confirm with a sample).
+1. **PDF reader.** Extracts the fields from a MyPhIS label PDF. MyPhIS labels have a fixed layout, so a layout-based parser is expected to work. If the PDF has no selectable text, OCR would be needed (to confirm with a sample).
 2. **Phrase table.** A plain, editable file (e.g. spreadsheet/CSV) of Malay phrase → Chinese / Tamil / Semai / plain wording / pictogram ids, with "added by" and "verified by" columns. Editable without touching code.
    - **Adding at the counter:** when the tool meets an unknown phrase it stops. A pharmacist who speaks that language (e.g. a native Chinese or Tamil speaker) can add or amend the entry and print straight away. The entry is marked *local, not yet verified*.
    - **Verification:** dedicated verifiers (to be appointed, pending management approval) review entries and mark them verified. Until they're appointed, entries are reviewed as capacity allows.
@@ -60,7 +60,7 @@ Zar picked A because a wrongly translated dose is the failure that matters most.
 
 ## Goals
 
-- Pharmacist goes from PhIS PDF to printed label in under a minute.
+- Pharmacist goes from MyPhIS PDF to printed label in under a minute.
 - Every printed instruction comes from a verified phrase entry.
 - Runs fully offline on a standard hospital Windows PC. The only network use is the optional "Check for updates", which never sends patient data.
 
@@ -68,12 +68,12 @@ Zar picked A because a wrongly translated dose is the failure that matters most.
 
 - Fully blind patients (LUMOKU QR remains the fallback).
 - Braille.
-- Connecting to PhIS directly; the PDF is the only input.
+- Connecting to MyPhIS directly; the PDF is the only input.
 - Hosting anything online.
 
 ## Anti-goals (failure even if it works)
 
-- Any label that shows a dose, frequency or timing different from the PhIS label.
+- Any label that shows a dose, frequency or timing different from the MyPhIS label.
 - Silent fallback to Malay or to a guess when a phrase is unknown.
 - Any patient data written outside the PC or kept after printing longer than needed.
 - An install that hospital IT won't allow.
@@ -95,6 +95,6 @@ Zar picked A because a wrongly translated dose is the failure that matters most.
 
 ## Open items (needed at the start of building, not for this design)
 
-- Sample PhIS PDFs (fake patient details) to confirm the layout and whether text is selectable.
+- Sample MyPhIS PDFs (fake patient details) to confirm the layout and whether text is selectable.
 - Label printer model(s) in use.
 - Management approval for dedicated translation verifiers.
