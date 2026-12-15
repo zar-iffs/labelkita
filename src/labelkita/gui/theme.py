@@ -25,6 +25,7 @@ SKINS: dict[str, dict[str, str]] = {
         WARN_BG="rgba(255, 243, 214, 0.95)", WARN="#8A5200", WARN_BORDER="rgba(240, 200, 120, 0.8)",
         GRADIENT="qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #BCD6FF, stop:0.55 #DCD6FB, stop:1 #EED4FA)",
         SHADOW="64, 62, 180, 90", CARD_SHADOW="40, 44, 110, 45",
+        TOAST_BG="#F6F6FF", TOAST_OK_BG="#E6F8EE", TOAST_ERR_BG="#FFEEF1", TOAST_WARN_BG="#FFF5DC",
     ),
     # deep navy-to-plum backdrop, smoked glass cards, brighter indigo accent
     "dark": dict(
@@ -44,6 +45,7 @@ SKINS: dict[str, dict[str, str]] = {
         WARN_BG="rgba(240, 170, 60, 0.18)", WARN="#FFD08A", WARN_BORDER="rgba(240, 180, 90, 0.45)",
         GRADIENT="qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0E1433, stop:0.55 #1E1A4A, stop:1 #3A1D55)",
         SHADOW="0, 0, 0, 120", CARD_SHADOW="0, 0, 0, 110",
+        TOAST_BG="#262A52", TOAST_OK_BG="#1D3A45", TOAST_ERR_BG="#41213F", TOAST_WARN_BG="#3E3138",
     ),
 }
 
@@ -97,10 +99,20 @@ QPushButton#PrimarySmall {{ background: {ACCENT}; color: white; border: none; bo
 QPushButton#PrimarySmall:disabled {{ background: {ACCENT_DISABLED}; }}
 QPushButton#Link {{ background: transparent; border: none; color: {ACCENT_LINK}; font-size: 12px; font-weight: 700; }}
 
-QLabel#Status {{ border-radius: 10px; padding: 10px 12px; font-size: 12px; background: {SOFT}; color: {MUTED}; }}
-QLabel#Status[kind="ok"] {{ background: {OK_BG}; color: {OK}; }}
-QLabel#Status[kind="error"] {{ background: {ERR_BG}; color: {ERR}; }}
-QLabel#Status[kind="warn"] {{ background: {WARN_BG}; color: {WARN}; }}
+QFrame#Toast {{ border-radius: 12px; background: {TOAST_BG}; border: 1px solid {CARD_BORDER}; }}
+QFrame#Toast[kind="ok"] {{ background: {TOAST_OK_BG}; border-color: {OK}; }}
+QFrame#Toast[kind="error"] {{ background: {TOAST_ERR_BG}; border-color: {ERR}; }}
+QFrame#Toast[kind="warn"] {{ background: {TOAST_WARN_BG}; border-color: {WARN_BORDER}; }}
+QLabel#Status {{ font-size: 12px; color: {MUTED}; }}
+QLabel#Status[kind="ok"] {{ color: {OK}; }}
+QLabel#Status[kind="error"] {{ color: {ERR}; }}
+QLabel#Status[kind="warn"] {{ color: {WARN}; }}
+QPushButton#ToastClose {{ background: transparent; border: none; color: {MUTED}; font-size: 16px; font-weight: 700;
+                         padding: 0; }}
+QPushButton#ToastClose:hover {{ color: {TEXT}; }}
+QLabel#UpdateStatus {{ color: {MUTED}; }}
+QLabel#UpdateStatus[kind="ok"] {{ background: {OK_BG}; color: {OK}; border-radius: 10px; padding: 8px 10px; }}
+QLabel#UpdateStatus[kind="error"] {{ background: {ERR_BG}; color: {ERR}; border-radius: 10px; padding: 8px 10px; }}
 QLabel#Banner {{ background: {WARN_BG}; color: {WARN}; border: 1px solid {WARN_BORDER};
                 border-radius: 12px; padding: 9px 12px; font-size: 12px; }}
 

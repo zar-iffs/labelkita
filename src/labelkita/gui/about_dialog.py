@@ -1,10 +1,11 @@
 """About: version, check for updates, export my additions."""
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from urllib.request import urlopen
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import QObject, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QDialog, QFileDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
@@ -12,6 +13,11 @@ from .. import __version__
 from ..paths import user_dir
 from ..phrases import PhraseTable
 from ..updates import UpdateError, apply_data_update, check_for_update, download
+
+
+class _Done(QObject):
+    """Carries the result of a background update check back to the screen."""
+    finished = Signal(object)
 
 
 class AboutDialog(QDialog):
@@ -39,14 +45,14 @@ class AboutDialog(QDialog):
         v.addWidget(QLabel(f"Phrases added on this computer: {n}"))
         row = QHBoxLayout()
         self.update_button = QPushButton("Check for updates")
-        self.update_button.clicked.connect(self.check_updates)
+        self.update_button.clicked.connect(self.start_check)
         self.export_button = QPushButton("Export my additions…")
         self.export_button.clicked.connect(lambda: self.export_additions())
         self.update_button.setObjectName("PrimarySmall")
         self.export_button.hide()  # exporting lives in Contribute now
         row.addWidget(self.update_button); row.addStretch()
         v.addLayout(row)
-        self.status = QLabel(""); self.status.setObjectName("Muted")
+        self.status = QLabel(""); self.status.setObjectName("UpdateStatus")
         self.status.setWordWrap(True)
         v.addWidget(self.status)
         self._app_url = None
@@ -58,23 +64,72 @@ class AboutDialog(QDialog):
         close = QPushButton("Close"); close.clicked.connect(self.accept)
         v.addWidget(close, 0, Qt.AlignmentFlag.AlignRight)
 
+    def start_check(self) -> None:
+        """Check in the background so the window doesn't freeze while GitHub answers."""
+        self.update_button.setEnabled(False)
+        self.update_button.setText("Checking…")
+        self._set_status("Checking GitHub for a newer phrase list and app version…")
+        self.app_button.hide()
+        done = _Done(self)
+        done.finished.connect(self._show_result)
+        threading.Thread(target=lambda: self._emit(done), daemon=True).start()
+
+    def _emit(self, done: "_Done") -> None:
+        result = self._run_check()
+        try:
+            done.finished.emit(result)
+        except RuntimeError:  # the dialog was closed while checking
+            pass
+
     def check_updates(self) -> None:
+        """Same as the button, but waits for the answer (used by tests)."""
+        self._show_result(self._run_check())
+
+    def _run_check(self) -> tuple[str, str, str | None, bool]:
+        """(kind, message, app download url, phrase data updated). No screen work here."""
         try:
             info = check_for_update(__version__, fetch=self._fetch)
             if info is None:
-                self.status.setText("You have the latest version.")
-                return
+                return "ok", f"You have the latest version ({__version__}).", None, False
             msg = f"Version {info.version} is available. {info.notes}".strip()
+            updated = False
             if info.data_zip_url:
                 apply_data_update(download(info.data_zip_url, fetch=self._fetch), user_dir() / "data")
-                self._on_updated()
+                updated = True
                 msg += "\nThe phrase list and pictograms have been updated."
             if info.app_zip_url:
-                self._app_url = info.app_zip_url
-                self.app_button.show()
-            self.status.setText(msg)
+                msg += "\nDownload the new app version, unzip it and use it in place of this one."
+            return "ok", msg, info.app_zip_url, updated
         except UpdateError as e:
-            self.status.setText(str(e))
+            return "error", f"Update check failed. {e}", None, False
+        except Exception as e:  # never leave the dialog stuck on "Checking…"
+            return "error", f"Update check failed ({type(e).__name__}: {e}). Nothing was changed.", None, False
+
+    def _show_result(self, result) -> None:
+        kind, msg, app_url, updated = result
+        self.update_button.setEnabled(True)
+        self.update_button.setText("Check for updates")
+        if updated:
+            self._on_updated()
+        if app_url:
+            self._app_url = app_url
+            self.app_button.show()
+        self._set_status(msg, kind)
+
+    def _set_status(self, text: str, kind: str = "") -> None:
+        self.status.setText(text)
+        self.status.setProperty("kind", kind)
+        self.status.style().unpolish(self.status)
+        self.status.style().polish(self.status)
+        self._grow_to_fit()
+
+    def _grow_to_fit(self) -> None:
+        """Long messages wrap onto more lines; make the dialog tall enough to show all of them."""
+        lay = self.layout()
+        lay.activate()
+        need = lay.totalHeightForWidth(self.width()) if lay.hasHeightForWidth() else lay.totalSizeHint().height()
+        if need > self.height():
+            self.resize(self.width(), need)
 
     def export_additions(self, dest: Path | None = None) -> None:
         if dest is None:
@@ -84,4 +139,4 @@ class AboutDialog(QDialog):
                 return
             dest = Path(path)
         n = self._table.export_local(dest)
-        self.status.setText(f"{n} phrase(s) saved to {dest}. Send this file to the phrase list keeper.")
+        self._set_status(f"{n} phrase(s) saved to {dest}. Send this file to the phrase list keeper.", "ok")
