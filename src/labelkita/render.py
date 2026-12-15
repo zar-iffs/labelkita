@@ -49,6 +49,10 @@ def _paint(p: QPainter, label: PlacedLabel, dpi: float) -> None:
         f = pictogram_path(pic.name)
         if f is not None:
             QSvgRenderer(str(f)).render(p, _grid(pic.rect))
+        if pic.caption and pic.caption_rect is not None:
+            p.setFont(make_font(pic.caption_pt, True))
+            p.drawText(_grid(pic.caption_rect), int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop),
+                       pic.caption)
     p.restore()
 
 

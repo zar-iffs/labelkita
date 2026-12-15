@@ -187,3 +187,20 @@ def test_numbers_stay_with_their_word_in_tamil(qapp, labels, table):
     c = content(labels, table, Language.TAMIL, Layout.HEARING)[0]
     dose = [t for t in layout_label(c, LabelSize.STANDARD_90x60).texts if t.role == "dose"][0]
     assert "1 மாத்திரை" in dose.text and "2 முறை" in dose.text
+
+
+@pytest.mark.parametrize("layout", list(Layout))
+@pytest.mark.parametrize("lang", [Language.CHINESE, Language.TAMIL])
+def test_pictogram_captions_sit_under_their_pictogram(qapp, table, lang, layout):
+    insulin = read_phis_pdf(FIX / "phis-real-anon-5-meds.pdf")[0]
+    for size in LabelSize:
+        c = build_labels([insulin], lang, layout, table)[-1]
+        placed = layout_label(c, size)
+        caps = {p.name: p for p in placed.pictograms if p.caption}
+        assert set(caps) == {"before_food", "refrigerate"}
+        for p in caps.values():
+            assert abs(p.caption_rect.top() - p.rect.bottom()) < 1e-6
+            assert p.caption_rect.bottom() <= size.height
+            text_right = max(t.rect.right() for t in placed.texts)
+            assert p.caption_rect.left() >= text_right - 0.6
+        assert "30" in text_of(render_pdf_bytes([placed], size)).split("Penfill", 1)[1]  # Tamil glyphs don't extract cleanly
