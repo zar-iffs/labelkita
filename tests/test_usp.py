@@ -86,8 +86,11 @@ def test_usp_mode_swaps_pictograms_and_never_mixes(home, tmp_path, real):
     assert ours.pictograms == ["inject_under_skin", "before_food", "refrigerate"]
     assert c.pictograms == ["usp:61", "usp:20"]  # no USP "before food": left off, not filled with ours
     assert c.captions == {"usp:20": "2-8°C"}
-    # the 30-minutes-before-food instruction lost its pictogram, so it is printed in words
-    assert "suntik 30 minit sebelum makan" in dict(c.lines)["notes"]
+    # the 30-minutes-before-food instruction lost its pictogram, so it is printed in Chinese words
+    assert "饭前30分钟注射" in dict(c.lines)["notes"]
+    [ta] = build_labels([real[0]], Language.TAMIL, Layout.STANDARD, master, "usp")
+    assert "உணவுக்கு 30 நிமிடம் முன் ஊசி போடவும்" in dict(ta.lines)["notes"]
+    assert c.unverified  # draft wording: the banner asks staff to check it
     assert all(p.startswith("usp:") for p in c.pictograms)
 
 
@@ -160,3 +163,19 @@ def test_saved_usp_choice_falls_back_when_the_set_is_gone(home, tmp_path, qtbot)
     (tmp_path / "settings.json").write_text(json.dumps({"pictogram_set": "usp"}))
     w = _window(qtbot, tmp_path)
     assert w.pictogram_set == "ours"
+
+
+def test_usp_words_fall_back_to_plain_malay_when_missing(home, tmp_path, real):
+    usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs()))
+    lines = MASTER_PATH.read_text(encoding="utf-8").splitlines()
+    table_path = tmp_path / "no-usp-words.csv"
+    table_path.write_text("\n".join(l for l in lines if not l.startswith("usp_words,")) + "\n", encoding="utf-8")
+    t = PhraseTable.load(table_path, None)
+    [c] = build_labels([real[0]], Language.CHINESE, Layout.STANDARD, t, "usp")
+    assert "suntik 30 minit sebelum makan" in dict(c.lines)["notes"]
+
+
+def test_our_set_still_prints_no_words_for_injection_timing(home, tmp_path, real):
+    usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs()))
+    [c] = build_labels([real[0]], Language.CHINESE, Layout.STANDARD, PhraseTable.load(MASTER_PATH, None))
+    assert "notes" not in dict(c.lines)

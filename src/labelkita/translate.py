@@ -12,7 +12,8 @@ as kind "caption" in the selected language.
 
 With the USP pictogram set chosen, each of our pictograms is swapped for its USP
 equivalent (see usp.py) and ones USP lacks are left off: USP and LabelKita pictograms are
-never mixed. A "-" entry whose pictograms USP cannot show prints its plain Malay wording.
+never mixed. A "-" entry whose pictograms USP cannot show prints words instead: its
+kind "usp_words" entry in the selected language, else its plain Malay wording.
 
 Left off every new label to make room: the reference number (MRN), the department,
 the supply period, the price and the print time. The warning line stays in Malay only.
@@ -46,7 +47,7 @@ class _Collector:
         if e and text.strip() == OMIT:
             self.used.append(e)  # no words in this language; its pictograms say it
             if self.use_usp and any(self._draw_name(n) is None for n, _ in self._tokens(e)):
-                return e.plain_ms or key  # USP cannot show it: words instead
+                return self._usp_words(key, e)  # USP cannot show it: words instead
             return ""
         if e and text:
             self.used.append(e)
@@ -59,6 +60,16 @@ class _Collector:
                 self.missing.append(item)
             return ""
         return fallback if fallback is not None else key
+
+    def _usp_words(self, key: str, e: PhraseEntry) -> str:
+        """Words for a "-" phrase when the USP set has no pictogram for it: kind "usp_words" in
+        the selected language, else the plain Malay wording."""
+        w = self.table.resolve("usp_words", key, self.lang)
+        text = w.text_for(self.lang).strip() if w else ""
+        if text and text != OMIT:
+            self.used.append(w)
+            return text
+        return e.plain_ms or key
 
     @staticmethod
     def _tokens(e: PhraseEntry) -> list[tuple[str, str]]:
