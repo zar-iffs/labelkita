@@ -13,7 +13,7 @@ from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFileDialog, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
                                QGridLayout, QMainWindow, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
-from ..layout import DoesNotFit, LabelSize, layout_label
+from ..layout import DoesNotFit, LabelSize, layout_labels
 from ..model import Language, Layout, ReadError, UnknownPhrases
 from ..phis_reader import read_phis_pdf
 from ..phrases import PhraseTable
@@ -444,7 +444,7 @@ class MainWindow(QMainWindow):
                          "Nothing will be printed.", "error")
             return
         try:
-            self._placed = [layout_label(c, self.label_size) for c in contents]
+            self._placed = layout_labels(contents, self.label_size)
         except DoesNotFit as e:
             self._placed = []
             self._status(f"{e}. Try the 9 × 6 cm label or the standard layout.", "error")

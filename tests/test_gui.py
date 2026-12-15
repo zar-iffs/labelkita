@@ -80,7 +80,7 @@ def test_does_not_fit_blocks_print(win, monkeypatch):
 
     def boom(c, size):
         raise DoesNotFit("drug")
-    monkeypatch.setattr("labelkita.gui.main_window.layout_label", boom)
+    monkeypatch.setattr("labelkita.gui.main_window.layout_labels", boom)
     win.open_pdf(FIX / "sample-3-meds.pdf")
     win.set_choice(Language.CHINESE, Layout.STANDARD)
     assert "too long" in win.message.text() and not win.print_button.isEnabled()
