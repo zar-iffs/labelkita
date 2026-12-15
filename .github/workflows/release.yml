@@ -55,6 +55,28 @@ jobs:
             echo "::notice::Publishing $tag"
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
+      - name: Check that no text is cut off
+        # opens every window and dialog in both skins on 1366x768 and 1920x1080 screens at 100/125/150%
+        # Windows scaling; fails if any word is cut off. Pictures of each window are kept with the run.
+        if: steps.version.outputs.publish == 'true'
+        env:
+          QT_QPA_PLATFORM: offscreen
+        shell: bash
+        run: |
+          fail=0
+          for screen in 1366x768 1920x1080; do
+            for scale in 1 1.25 1.5; do
+              python scripts/check_ui_fit.py --screen $screen --scale $scale --shots "ui-fit/$screen-$scale" || fail=1
+            done
+          done
+          exit $fail
+      - name: Keep the window pictures
+        if: always() && steps.version.outputs.publish == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-fit-screenshots
+          path: ui-fit
+          retention-days: 14
       - name: Tests
         if: steps.version.outputs.publish == 'true'
         env:

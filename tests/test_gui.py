@@ -405,15 +405,22 @@ def test_problems_stay_until_closed(win, qtbot, monkeypatch, tmp_path):
     assert not win.toast.isVisible()
 
 
-def test_toast_sits_above_the_print_button(win, qtbot):
+def test_status_message_never_covers_a_control(win, qtbot):
+    """Zar 2026-12-15: the "Ready to print" message covered the Pictograms switch. It now sits in the
+    preview panel's layout, under its heading, and covers nothing."""
+    from PySide6.QtCore import QRect
+    from PySide6.QtWidgets import QAbstractButton
     win.resize(1280, 680); win.show()
     win.open_pdf(FIX / "sample-3-meds.pdf")
     win.set_choice(Language.CHINESE, Layout.STANDARD)
     qtbot.wait(30)
-    side = win.toast.parentWidget()
-    btn_top = win.print_button.mapTo(side, win.print_button.rect().topLeft()).y()
-    assert win.toast.geometry().bottom() < btn_top
-    assert win.toast.geometry().right() <= side.width()
+    assert win.toast.isVisible() and "Ready to print" in win.message.text()
+    assert not win._side.isAncestorOf(win.toast)
+    toast = QRect(win.toast.mapTo(win, win.toast.rect().topLeft()), win.toast.size())
+    for b in win.findChildren(QAbstractButton):
+        if b.isVisible() and not win.toast.isAncestorOf(b):
+            r = QRect(b.mapTo(win, b.rect().topLeft()), b.size())
+            assert not toast.intersects(r), b.text() or b.objectName()
 
 
 @pytest.mark.parametrize("size", [(860, 560), (1366, 728)])
