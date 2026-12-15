@@ -225,3 +225,12 @@ def test_zooming_usp_labels_draws_the_gif_unchanged(home, tmp_path, qtbot):
         w.set_zoom(z)
         assert not w._cards[0].preview_label.pixmap().isNull()
     assert {p.name: p.read_bytes() for p in usp.usp_dir().iterdir()} == before
+
+
+def test_usp_notice_gives_the_real_steps(home, tmp_path, qtbot):
+    """USP has no direct download: the user fills in a form and USP emails the links."""
+    win = _window(qtbot, tmp_path)
+    text = win.usp_notice_box().text()
+    assert usp.LICENCE_URL in text
+    for step in ("Fill in the form", "emails you the download links", "GIF zip", "Come back here"):
+        assert step in text

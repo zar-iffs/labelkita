@@ -2,8 +2,8 @@
 
 The USP Pictograms are licensed by The United States Pharmacopeial Convention to each user
 free of charge, but the licence does not allow sublicensing, and the images may not be
-modified. So LabelKita never ships them: each pharmacy accepts the licence itself, downloads
-the GIF set from usp.org, and imports that zip here. The images are copied unchanged
+modified. So LabelKita never ships them: each user fills in USP's form with their own email
+and accepts the licence, USP emails them the download links, and they import the GIF zip here. The images are copied unchanged
 (caption and copyright mark included) into this computer's LabelKita folder only.
 
 USP pictograms are never mixed with LabelKita's own: in USP mode a how-to-take item that
@@ -92,7 +92,7 @@ def import_zip(path: Path) -> int:
                 picked[m.group(1).upper()] = info
         if not any(n in picked for n in USP_MAP.values()):
             raise ImportFailed("No USP pictogram GIFs (such as 18.GIF) were found in this zip. "
-                               "Use the GIF zip from usp.org, not the EPS one.")
+                               "Use the GIF zip from USP's email, not the EPS one.")
         out = usp_dir()
         out.mkdir(parents=True, exist_ok=True)
         for number, info in picked.items():

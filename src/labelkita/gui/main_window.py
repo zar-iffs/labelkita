@@ -33,9 +33,13 @@ LAYOUTS = [(Layout.STANDARD, "Standard", "Same label, translated"),
 PICTO_SETS = [("ours", "LabelKita", ""), ("usp", "USP", "")]
 USP_NOTICE = (
     "USP Pictograms are licensed by The United States Pharmacopeial Convention to each user, "
-    "free of charge. LabelKita cannot include them.\n\n"
-    "Before importing, accept the USP Pictogram License Agreement and download the GIF zip "
-    "from usp.org (USP Pictograms page).\n\n"
+    "free of charge. LabelKita cannot include them, so each user gets them from USP with their "
+    "own email:\n\n"
+    "1. Open the USP Pictograms page:\n    {url}\n"
+    "2. Fill in the form and accept the USP Pictogram License Agreement.\n"
+    "3. USP emails you the download links.\n"
+    "4. Download the GIF zip (not the EPS one).\n"
+    "5. Come back here and choose that zip.\n\n"
     "LabelKita copies the images unchanged, with their caption and USP copyright mark, onto this "
     "computer only. They must not be modified, shared, sold or used as the only instruction for "
     "the patient.\n\n"
@@ -918,7 +922,9 @@ class MainWindow(QMainWindow):
         self.rebuild()
 
     def usp_notice_box(self) -> QMessageBox:
-        box = QMessageBox(QMessageBox.Icon.Information, "Import USP pictograms", USP_NOTICE, parent=self)
+        box = QMessageBox(QMessageBox.Icon.Information, "Import USP pictograms",
+                          USP_NOTICE.format(url=usp.LICENCE_URL), parent=self)
+        box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)  # the address can be copied
         box.accept_button = box.addButton("I accept, choose the zip", QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(box.accept_button)
