@@ -191,3 +191,46 @@ def test_usp_labels_have_no_dose_grid(home, tmp_path):
     for c in build_labels(labels, Language.CHINESE, Layout.HEARING, t, "usp"):
         assert ROLE not in {r for r, _ in c.lines}
         assert all(p.startswith("usp:") for p in c.pictograms)
+
+
+def test_usp_pictogram_is_as_wide_as_ours_and_keeps_its_shape(home, tmp_path, real, qtbot):
+    """Uniform size: a USP picture is drawn as wide as one of ours would be, its height following
+    the GIF's own shape (caption and copyright mark included, never cropped or stretched)."""
+    import struct
+    from labelkita.layout import LabelSize, layout_label
+    data = GIF[:6] + struct.pack("<HH", 170, 220) + GIF[10:]  # a GIF the shape of a USP pictogram
+    usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs(), data))
+    master = PhraseTable.load(MASTER_PATH, None)
+    insulin = real[0]
+    ours = layout_label(build_labels([insulin], Language.CHINESE, Layout.HEARING, master)[0], LabelSize.STANDARD_90x60)
+    theirs = layout_label(build_labels([insulin], Language.CHINESE, Layout.HEARING, master, "usp")[0],
+                          LabelSize.STANDARD_90x60)
+    assert theirs.pictograms
+    for p in theirs.pictograms:
+        assert abs(p.rect.height() / p.rect.width() - 220 / 170) < 0.01
+        assert p.rect.width() >= min(q.rect.width() for q in ours.pictograms) - 1e-6
+
+
+def test_zooming_usp_labels_draws_the_gif_unchanged(home, tmp_path, qtbot):
+    """Zoom only redraws the preview bigger; the USP image itself is never edited or saved."""
+    from labelkita.model import Language, Layout
+    usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs()))
+    before = {p.name: p.read_bytes() for p in usp.usp_dir().iterdir()}
+    w = _window(qtbot, tmp_path)
+    w.pictogram_set = "usp"
+    w.open_pdf(FIX / "sample-3-meds.pdf")
+    w.set_choice(Language.CHINESE, Layout.HEARING)
+    assert w.preview_count() == 3
+    for z in (50, 400, None):
+        w.set_zoom(z)
+        assert not w._cards[0].preview_label.pixmap().isNull()
+    assert {p.name: p.read_bytes() for p in usp.usp_dir().iterdir()} == before
+
+
+def test_usp_notice_gives_the_real_steps(home, tmp_path, qtbot):
+    """USP has no direct download: the user fills in a form and USP emails the links."""
+    win = _window(qtbot, tmp_path)
+    text = win.usp_notice_box().text()
+    assert usp.LICENCE_URL in text
+    for step in ("Fill in the form", "emails you the download links", "GIF zip", "Come back here"):
+        assert step in text

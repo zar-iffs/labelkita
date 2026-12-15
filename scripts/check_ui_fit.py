@@ -109,6 +109,11 @@ def main(argv=None) -> int:
                     check(win.unknown_dialog, f"new wording dialog ({lang.name}, {lay.name})")
                     win.unknown_dialog.reject()
                 check(win, f"main window, {lang.name} {lay.name}")
+        from labelkita.gui.main_window import ZOOM_STEPS
+        win.set_choice(Language.CHINESE, Layout.HEARING)
+        for z in (ZOOM_STEPS[0], 100, ZOOM_STEPS[-1], None):
+            win.set_zoom(z)
+            check(win, f"main window, zoom {z or 'fit'}")
         for size, *_ in SIZES:
             win.set_label_size(size)
             check(win, f"main window, {size.name}")

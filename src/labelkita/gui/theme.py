@@ -102,6 +102,14 @@ QPushButton#Primary:disabled {{ background: {ACCENT_DISABLED}; color: rgba(255, 
 QPushButton#PrimarySmall {{ background: {ACCENT}; color: white; border: none; border-radius: 10px; padding: 9px 16px;
                            font-weight: 700; }}
 QPushButton#PrimarySmall:disabled {{ background: {ACCENT_DISABLED}; }}
+QPushButton#ZoomButton, QPushButton#ZoomFit {{ background: {SOFT}; border: 1px solid {CARD_BORDER}; border-radius: 8px;
+                                              font-size: 14px; font-weight: 800; min-width: 28px; min-height: 26px;
+                                              padding: 0 8px; }}
+QPushButton#ZoomFit {{ font-size: 12px; }}
+QPushButton#ZoomButton:hover, QPushButton#ZoomFit:hover {{ background: {HOVER}; border-color: {OPTION_HOVER_BORDER}; }}
+QPushButton#ZoomButton:disabled {{ color: {HINT}; }}
+QPushButton#ZoomFit:checked {{ background: {ACCENT}; color: white; border-color: {ACCENT}; }}
+QLabel#ZoomLevel {{ color: {MUTED}; font-size: 12px; font-weight: 700; }}
 QPushButton#Link {{ background: transparent; border: none; color: {ACCENT_LINK}; font-size: 12px; font-weight: 700; }}
 
 QFrame#Toast {{ border-radius: 10px; background: {SOFT}; border: 1px solid {CARD_BORDER}; }}
