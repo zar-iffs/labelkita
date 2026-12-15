@@ -5,14 +5,16 @@ import re
 import zipfile
 from pathlib import Path
 
+from PySide6.QtCore import Qt
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QComboBox, QDialog, QFrame, QScrollArea, QWidget, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QVBoxLayout)
 
 from ..model import PhraseEntry
 from ..paths import user_dir
 from ..phrases import PhraseTable, template_problem
 from .icons import icon
+from .screenfit import resize_within_screen
 
 
 def contrib_pictogram_dir() -> Path:
@@ -36,9 +38,17 @@ class ContributeDialog(QDialog):
     def __init__(self, table: PhraseTable, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Contribute")
-        self.resize(560, 560)
+        resize_within_screen(self, 560, 640)
         self._table = table
-        v = QVBoxLayout(self); v.setSpacing(10); v.setContentsMargins(24, 20, 24, 20)
+        outer = QVBoxLayout(self); outer.setSpacing(10); outer.setContentsMargins(24, 20, 24, 20)
+        # the form scrolls on short screens; status and the bottom buttons always stay in view
+        scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setObjectName("DialogScroll")
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        host = QWidget(); host.setObjectName("DialogHost")
+        v = QVBoxLayout(host); v.setSpacing(10); v.setContentsMargins(0, 0, 8, 0)
+        scroll.setWidget(host)
+        outer.addWidget(scroll, 1)
         h = QLabel("Contribute"); h.setObjectName("DialogHeading"); v.addWidget(h)
         intro = QLabel("Add wording the app doesn't know yet, or a new pictogram. Your additions work on this "
                        "computer straight away and are marked 'not yet verified'. Export them and send the file "
@@ -48,6 +58,9 @@ class ContributeDialog(QDialog):
         word = QLabel("Add a word or phrase"); word.setObjectName("DialogSub"); v.addWidget(word)
         f = QFormLayout(); f.setSpacing(8)
         self.kind_box = QComboBox()
+        # let the box shrink on narrow screens instead of pushing the form off the edge
+        self.kind_box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.kind_box.setMinimumContentsLength(16)
         for k, label in self.KINDS:
             self.kind_box.addItem(label, k)
         self.key_edit = QLineEdit(); self.key_edit.setPlaceholderText("Malay, exactly as printed by PhIS")
@@ -77,6 +90,7 @@ class ContributeDialog(QDialog):
         v.addLayout(row)
 
         v.addStretch()
+        v = outer
         self.status = _Status(""); self.status.setObjectName("Status"); self.status.setWordWrap(True)
         self.status.hide()
         self.status.setProperty("kind", "ok")

@@ -352,3 +352,75 @@ def test_print_button_stays_visible_and_previews_fit(win, qtbot, size):
     vw = win._scroll.viewport().width()
     for c in win._cards:
         assert c.preview_label.width() <= vw
+
+
+# --- nothing cut off; messages don't stay on screen ------------------------------------------
+
+def _fits(label):
+    return label.width() >= label.fontMetrics().horizontalAdvance(label.text())
+
+
+@pytest.mark.parametrize("width", [240, 300, 400])
+def test_option_cards_never_cut_their_words(qtbot, width):
+    from PySide6.QtWidgets import QWidget, QVBoxLayout
+    from labelkita.gui import theme
+    from labelkita.gui.main_window import LAYOUTS, OptionCard, OptionGroup
+    host = QWidget(); host.setStyleSheet(theme.stylesheet())
+    QVBoxLayout(host).addWidget(OptionGroup(LAYOUTS))
+    qtbot.addWidget(host)
+    host.setFixedWidth(width); host.show(); qtbot.wait(30)
+    cards = host.findChildren(OptionCard)
+    assert len({c.stacked for c in cards}) == 1  # all cards in a group line up the same way
+    for c in cards:
+        assert _fits(c.title_label) and _fits(c.sub_label), (c.title_label.text(), c.width())
+        assert c.height() >= c.sizeHint().height()
+
+
+def test_hearing_option_fits_on_one_line_in_the_sidebar(win, qtbot):
+    from labelkita.gui.main_window import OptionCard
+    win.resize(1366, 728); win.show(); qtbot.wait(30)
+    cards = win.layout_box.findChildren(OptionCard)
+    assert cards and not any(c.stacked for c in cards)
+
+
+def test_ready_message_goes_away_by_itself(win, qtbot, monkeypatch):
+    from labelkita.gui.main_window import Toast
+    monkeypatch.setattr(Toast, "OK_SECONDS", 0.05)
+    win.show()
+    win.open_pdf(FIX / "sample-3-meds.pdf")
+    win.set_choice(Language.CHINESE, Layout.STANDARD)
+    assert win.toast.isVisible() and "Ready to print" in win.message.text()
+    qtbot.waitUntil(lambda: not win.toast.isVisible(), timeout=2000)
+
+
+def test_problems_stay_until_closed(win, qtbot, monkeypatch, tmp_path):
+    from labelkita.gui.main_window import Toast
+    monkeypatch.setattr(Toast, "OK_SECONDS", 0.05)
+    win.show()
+    bad = tmp_path / "bad.pdf"; bad.write_bytes(b"not a pdf")
+    win.open_pdf(bad)
+    qtbot.wait(150)
+    assert win.toast.isVisible() and win.message.property("kind") == "error"
+    win.toast.close_button.click()
+    assert not win.toast.isVisible()
+
+
+def test_toast_sits_above_the_print_button(win, qtbot):
+    win.resize(1280, 680); win.show()
+    win.open_pdf(FIX / "sample-3-meds.pdf")
+    win.set_choice(Language.CHINESE, Layout.STANDARD)
+    qtbot.wait(30)
+    side = win.toast.parentWidget()
+    btn_top = win.print_button.mapTo(side, win.print_button.rect().topLeft()).y()
+    assert win.toast.geometry().bottom() < btn_top
+    assert win.toast.geometry().right() <= side.width()
+
+
+@pytest.mark.parametrize("size", [(860, 560), (1366, 728)])
+def test_header_and_preview_title_not_cut(win, qtbot, size):
+    win.open_pdf(FIX / "sample-3-meds.pdf")
+    win.set_choice(Language.CHINESE, Layout.STANDARD)
+    win.resize(*size); win.show(); qtbot.wait(30)
+    assert _fits(win.subtitle) and _fits(win.preview_meta)
+    if win.badge.isVisible():
+        assert _fits(win.badge)

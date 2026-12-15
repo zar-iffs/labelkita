@@ -152,3 +152,100 @@ def test_app_zip_is_found_by_its_versioned_name():
     assert APP_ASSET.match("labelkita-0.1.0-windows.zip")
     assert APP_ASSET.match("labelkita-1.2.3-beta.1-windows.zip")
     assert not APP_ASSET.match("labelkita-data.zip")
+
+
+# --- clear messages for the ways an update check fails in a clinic ---------------------------
+
+def _http_error(code, headers=None):
+    from urllib.error import HTTPError
+    return HTTPError(RELEASES_URL, code, "x", headers or {}, io.BytesIO(b""))
+
+
+def test_private_or_missing_repo_says_so_not_no_internet():
+    def fetch(req, timeout=0):
+        raise _http_error(404)
+    with pytest.raises(UpdateError) as e:
+        check_for_update("0.1.0", fetch=fetch)
+    assert "private" in str(e.value) and "No internet" not in str(e.value)
+
+
+def test_api_rate_limit_falls_back_to_the_releases_page():
+    from labelkita.updates import LATEST_PAGE_URL
+
+    class Redirected(FakeResp):
+        def geturl(self):
+            return "https://github.com/zar-iffs/labelkita/releases/tag/v0.3.0"
+
+    def fetch(req, timeout=0):
+        if req.full_url == RELEASES_URL:
+            raise _http_error(403, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1700000000"})
+        assert req.full_url == LATEST_PAGE_URL
+        return Redirected(b"")
+    info = check_for_update("0.1.1", fetch=fetch)
+    assert info.version == "0.3.0"
+    assert info.data_zip_url.endswith("/releases/download/v0.3.0/labelkita-data.zip")
+    assert info.app_zip_url.endswith("/releases/download/v0.3.0/labelkita-0.3.0-windows.zip")
+
+
+def test_rate_limit_message_when_fallback_also_fails():
+    def fetch(req, timeout=0):
+        raise _http_error(429, {"X-RateLimit-Reset": "1700000000"})
+    with pytest.raises(UpdateError, match="too many update checks"):
+        check_for_update("0.1.0", fetch=fetch)
+
+
+def test_certificate_problem_is_explained():
+    import ssl
+    def fetch(req, timeout=0):
+        raise URLError(ssl.SSLCertVerificationError(1, "certificate verify failed"))
+    with pytest.raises(UpdateError, match="certificate"):
+        check_for_update("0.1.0", fetch=fetch)
+
+
+def test_proxy_and_blocked_and_timeout_messages():
+    for err, words in ((_http_error(407), "proxy"), (_http_error(403), "blocked"),
+                       (URLError(TimeoutError()), "too long"), (TimeoutError(), "too long")):
+        def fetch(req, timeout=0, err=err):
+            raise err
+        with pytest.raises(UpdateError, match=words):
+            check_for_update("0.1.0", fetch=fetch)
+
+
+def test_missing_download_file_is_explained():
+    from labelkita.updates import download
+    def fetch(req, timeout=0):
+        raise _http_error(404)
+    with pytest.raises(UpdateError, match="missing from the release"):
+        download("https://example.invalid/data.zip", fetch=fetch)
+
+
+@pytest.mark.parametrize("new,old,newer", [("v0.1.10", "0.1.9", True), ("v0.2.0", "0.1.1", True),
+                                           ("v0.1.1", "0.1.1", False), ("v0.1.2-beta", "0.1.1", True),
+                                           ("v0.1.0", "0.1.1", False)])
+def test_version_compare(new, old, newer):
+    from labelkita.updates import _ver
+    assert (_ver(new) > _ver(old)) is newer
+
+
+def test_about_dialog_checks_in_background_and_shows_errors(qtbot, tmp_path, monkeypatch):
+    monkeypatch.setenv("LABELKITA_HOME", str(tmp_path))
+    from labelkita.gui.about_dialog import AboutDialog
+    def fetch(req, timeout=0):
+        raise _http_error(404)
+    d = AboutDialog(PhraseTable.load(tmp_path / "x.csv", None), on_data_updated=lambda: None, fetch=fetch)
+    qtbot.addWidget(d)
+    d.update_button.click()
+    qtbot.waitUntil(lambda: d.update_button.isEnabled(), timeout=5000)
+    assert "Update check failed" in d.status.text() and "private" in d.status.text()
+    assert d.status.property("kind") == "error"
+
+
+def test_about_dialog_up_to_date(qtbot, tmp_path, monkeypatch):
+    monkeypatch.setenv("LABELKITA_HOME", str(tmp_path))
+    from labelkita import __version__
+    from labelkita.gui.about_dialog import AboutDialog
+    fetch = lambda r, timeout=0: FakeResp(json.dumps(release("v" + __version__)).encode())
+    d = AboutDialog(PhraseTable.load(tmp_path / "x.csv", None), on_data_updated=lambda: None, fetch=fetch)
+    qtbot.addWidget(d)
+    d.check_updates()
+    assert "latest version" in d.status.text() and not d.app_button.isVisible()

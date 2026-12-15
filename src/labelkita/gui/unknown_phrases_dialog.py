@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QGridLayo
 
 from ..model import Language, PhraseEntry
 from ..phrases import PhraseTable, template_problem
+from .screenfit import resize_within_screen
 
 KIND_NAMES = {"unit": "Unit", "phrase": "Instruction", "verb": "Action", "route": "Where it goes", "indication": "Indication", "warning": "Warning",
               "template": "Sentence pattern"}
@@ -24,11 +25,14 @@ class UnknownPhrasesDialog(QDialog):
         self._table = table
         lay = QVBoxLayout(self)
         langs = sorted({LANG_NAMES[l] for _, _, l in missing})
-        lay.addWidget(QLabel(
+        intro = QLabel(
             f"These words from the PhIS label are not in the phrase list yet for {', '.join(langs)}.\n"
             "Only fill this in if you speak the language. Your entry is used straight away and is marked "
             "'not yet verified' until a verifier checks it.\n"
-            "Never type patient names, IC numbers or other personal details here."))
+            "Never type patient names, IC numbers or other personal details here.")
+        intro.setWordWrap(True)  # wraps on small screens instead of widening the dialog past the edge
+        intro.setMinimumWidth(420)
+        lay.addWidget(intro)
         box = QGroupBox("Translations")
         grid = QGridLayout(box)
         for col, h in enumerate(["Type", "Malay (from PhIS)", "Translation", "Pictograms (optional)"]):
@@ -36,7 +40,8 @@ class UnknownPhrasesDialog(QDialog):
         self._edits: list[tuple[QLineEdit, QLineEdit]] = []
         for row, (kind, key, lang) in enumerate(missing, start=1):
             grid.addWidget(QLabel(KIND_NAMES.get(kind, kind)), row, 0)
-            grid.addWidget(QLabel(key), row, 1)
+            key_label = QLabel(key); key_label.setWordWrap(True); key_label.setMinimumWidth(140)
+            grid.addWidget(key_label, row, 1)
             tr, pics = QLineEdit(), QLineEdit()
             if kind == "template":
                 tr.setPlaceholderText("use {dose} {unit} {tpd}" if "dose" in key else "use {x}")
@@ -55,6 +60,7 @@ class UnknownPhrasesDialog(QDialog):
         lay.addLayout(form)
         self.problem = QLabel("")
         self.problem.setStyleSheet("color:#b00000;")
+        self.problem.setWordWrap(True)
         lay.addWidget(self.problem)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         self.ok_button = self.buttons.button(QDialogButtonBox.StandardButton.Save)
@@ -62,6 +68,7 @@ class UnknownPhrasesDialog(QDialog):
         self.buttons.rejected.connect(self.reject)
         lay.addWidget(self.buttons)
         self._validate()
+        resize_within_screen(self, 780, self.sizeHint().height())
 
     def items(self) -> list[tuple[str, str]]:
         return [(k, key) for k, key, _ in self._missing]
