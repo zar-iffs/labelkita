@@ -23,8 +23,10 @@ FIXTURE = ROOT / "tests" / "fixtures" / "phis-real-anon-5-meds.pdf"
 TASKBAR = 48  # Windows taskbar height, in screen points
 
 
-def _platform(screen: str, scale: float) -> str:
-    """Simulate a Windows screen: its size in pixels, shown at `scale` (1.25 = 125%)."""
+def _platform(screen: str, scale: float) -> tuple[str, Path]:
+    """Simulate a Windows screen: its size in pixels, shown at `scale` (1.25 = 125%). Returns the platform
+    setting and the folder it must be read from: the file is named without its folder, because a Windows
+    path's "C:" would end Qt's platform setting at the colon."""
     w, h = (int(x) for x in screen.lower().split("x"))
     cfg = {"synchronousWindowSystemEvents": True, "windowFrameMargins": False,
            "screens": [{"name": "screen", "x": 0, "y": 0, "width": round(w / scale),
@@ -32,7 +34,7 @@ def _platform(screen: str, scale: float) -> str:
                         "dpr": scale}]}
     path = Path(tempfile.mkdtemp(prefix="labelkita-fit-")) / "screen.json"
     path.write_text(json.dumps(cfg))
-    return f"offscreen:configfile={path.as_posix()}"
+    return f"offscreen:configfile={path.name}", path.parent
 
 
 def main(argv=None) -> int:
@@ -41,13 +43,21 @@ def main(argv=None) -> int:
     ap.add_argument("--scale", type=float, default=1.0)
     ap.add_argument("--shots", type=Path)
     a = ap.parse_args(argv)
-    os.environ["QT_QPA_PLATFORM"] = _platform(a.screen, a.scale)
+    os.environ["QT_QPA_PLATFORM"], cfg_dir = _platform(a.screen, a.scale)
     os.environ["LABELKITA_HOME"] = tempfile.mkdtemp(prefix="labelkita-home-")
     os.environ.setdefault("QT_SCALE_FACTOR_ROUNDING_POLICY", "PassThrough")  # as on Windows
     sys.path.insert(0, str(ROOT / "src"))
 
     from PySide6.QtWidgets import QApplication, QWidget
-    app = QApplication([])
+    here = os.getcwd()
+    os.chdir(cfg_dir)  # Qt reads the screen file when the app starts
+    try:
+        app = QApplication([])
+    finally:
+        os.chdir(here)
+    screen = app.primaryScreen()
+    print(f"screen {screen.availableGeometry().width()}x{screen.availableGeometry().height()} "
+          f"at {screen.devicePixelRatio():g}x", file=sys.stderr)
     from labelkita.app import build_window
     from labelkita.gui import fitcheck, theme
     from labelkita.gui.about_dialog import AboutDialog
@@ -59,6 +69,9 @@ def main(argv=None) -> int:
     from labelkita.model import Language, Layout
 
     tag = f"{a.screen}@{round(a.scale * 100)}%"
+    if abs(screen.devicePixelRatio() - a.scale) > 0.01:
+        print(f"{tag}: the simulated screen did not load", file=sys.stderr)
+        return 2
     found: list[str] = []
     seen: set[str] = set()
     shot_n = [0]

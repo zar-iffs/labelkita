@@ -25,7 +25,7 @@ jobs:
           fail=0
           for screen in 1366x768 1920x1080; do
             for scale in 1 1.25 1.5; do
-              python scripts/check_ui_fit.py --screen $screen --scale $scale --shots "ui-fit/$screen-$scale" || fail=1
+              python -X faulthandler scripts/check_ui_fit.py --screen $screen --scale $scale --shots "ui-fit/$screen-$scale" || fail=1
             done
           done
           exit $fail
