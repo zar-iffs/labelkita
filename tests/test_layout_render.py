@@ -231,3 +231,33 @@ def test_low_vision_notes_move_to_label_one_only_when_label_two_is_full(qapp, ta
     assert "notes" in {t.role for t in roomy[1].texts} and "notes" not in {t.role for t in roomy[0].texts}
     tight = layout_labels(contents, LabelSize.FISICIEN_80x60)
     assert "notes" in {t.role for t in tight[0].texts} and "notes" not in {t.role for t in tight[1].texts}
+
+
+@pytest.mark.parametrize("layout", list(Layout))
+@pytest.mark.parametrize("lang", [Language.CHINESE, Language.TAMIL])
+def test_bigger_pictograms_never_make_words_smaller(qapp, table, lang, layout):
+    """Pictograms only grow into room the words don't need: every line keeps the size it has
+    with floor-size pictograms."""
+    from labelkita import layout as L
+    real = read_phis_pdf(FIX / "phis-real-anon-5-meds.pdf")
+    for size in LabelSize:
+        for c in build_labels(real, lang, layout, table):
+            if not c.pictograms:
+                continue
+            try:
+                placed = layout_label(c, size)
+                base = L._layout_at(c, size, L.PICTO_FLOOR_MM[layout])
+            except DoesNotFit:
+                continue  # too full alone (notes move to label 1, or the grid is dropped): other tests
+            if len(placed.texts) != len(base.texts):
+                continue  # the grid was dropped from one of them
+            assert all(a.point_size >= b.point_size - 1e-9 for a, b in zip(placed.texts, base.texts))
+            assert all(p.rect.width() <= L.PICTO_MM[layout] + 1e-6 for p in placed.pictograms)
+
+
+@pytest.mark.parametrize("layout, at_least", [(Layout.STANDARD, 15.0), (Layout.HEARING, 18.0), (Layout.LOW_VISION, 18.0)])
+def test_pictograms_grow_where_there_is_room(qapp, table, layout, at_least):
+    ear_drops = read_phis_pdf(FIX / "phis-real-anon-5-meds.pdf")[3]  # one pictogram, short wording
+    c = build_labels([ear_drops], Language.CHINESE, layout, table)[-1]
+    placed = layout_label(c, LabelSize.STANDARD_90x60)
+    assert placed.pictograms and all(p.rect.width() >= at_least for p in placed.pictograms)
