@@ -12,7 +12,7 @@ from enum import Enum
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QFont, QFontDatabase, QFontMetricsF, QGuiApplication, QImage
+from PySide6.QtGui import QFont, QFontDatabase, QFontMetricsF, QGuiApplication, QImage, QImageReader
 
 from .dose_grid import ASPECT as GRID_ASPECT, ROLE as GRID_ROLE
 from .model import LabelContent, Layout
@@ -84,7 +84,13 @@ STYLES[Layout.HEARING][GRID_ROLE] = Style(13, 8)
 STYLES[Layout.LOW_VISION][GRID_ROLE] = Style(18, 10)
 # Low vision label 2 is about how to take the medicine; the drug name is already big on label 1.
 LOW_VISION_SECOND = {**STYLES[Layout.LOW_VISION], "drug": Style(9, 7, bold=True)}
-PICTO_MM = {Layout.STANDARD: 11.0, Layout.HEARING: 15.0, Layout.LOW_VISION: 15.0}
+# Pictogram width in mm. Each label gets the biggest size from PICTO_MM down to PICTO_FLOOR_MM
+# at which no line of words is smaller than with PICTO_FLOOR_MM pictograms (words come first).
+# A USP pictogram is drawn this wide too (taller, because its English caption sits under the
+# picture), so both sets look about the same size.
+PICTO_MM = {Layout.STANDARD: 16.0, Layout.HEARING: 20.0, Layout.LOW_VISION: 22.0}
+PICTO_FLOOR_MM = {Layout.STANDARD: 11.0, Layout.HEARING: 15.0, Layout.LOW_VISION: 15.0}
+PICTO_STEP_MM = 1.0
 PICTO_MIN_MM = 6.0
 CAPTION_PT = {Layout.STANDARD: 7.0, Layout.HEARING: 8.0, Layout.LOW_VISION: 10.0}
 CAPTION_MIN_PT = 5.5  # below this a caption is left off rather than printed hard to read
@@ -203,22 +209,39 @@ def _caption_fit(text: str, layout: Layout, width_mm: float) -> tuple[float, flo
     return pt, fm.height() / (MEASURE_DPI / 25.4)
 
 
-def _place_pictograms(c: LabelContent, size: LabelSize, avail_h: float) -> tuple[list[PlacedPictogram], float]:
+def _aspect(name: str) -> float:
+    """Height / width of a pictogram as drawn: 1 for LabelKita's square SVGs, the image's own
+    shape for a USP GIF (drawn whole, never cropped or stretched)."""
+    from . import usp
+    if not name.startswith(usp.PREFIX):
+        return 1.0
+    f = usp.image_path(name[len(usp.PREFIX):])
+    if f is None:
+        return 1.0
+    sz = QImageReader(str(f)).size()
+    return sz.height() / sz.width() if sz.isValid() and sz.width() > 0 else 1.0
+
+
+def _place_pictograms(c: LabelContent, size: LabelSize, avail_h: float,
+                      s_max: float) -> tuple[list[PlacedPictogram], float]:
     """Pictograms go in columns down the right edge; a captioned one has its caption just under it.
-    Returns the placed pictograms and the width they take from the text."""
+    Every pictogram is s wide; its height follows its own shape. Returns the placed pictograms
+    and the width they take from the text."""
     names = c.pictograms
     n = len(names)
+    aspects = [_aspect(name) for name in names]
     caps = [c.captions.get(name, "") for name in names]
-    fits = [_caption_fit(cap, c.layout, PICTO_MM[c.layout]) if cap else None for cap in caps]
+    fits = [_caption_fit(cap, c.layout, s_max) if cap else None for cap in caps]
     extra = sum(f[1] for f in fits if f)
-    s = min(PICTO_MM[c.layout], (avail_h - extra - PICTO_GAP * (n - 1)) / n)
+    s = min(s_max, (avail_h - extra - PICTO_GAP * (n - 1)) / sum(aspects))
     s = max(s, PICTO_MIN_MM)
+    s = min(s, avail_h / max(aspects))  # a tall picture must still fit the label's height
     caps = [cap if cap and _caption_fit(cap, c.layout, s) else "" for cap in caps]
     # fill columns top to bottom
     columns: list[list[int]] = [[]]
     y = 0.0
     for i, name in enumerate(names):
-        h = s + (_caption_fit(caps[i], c.layout, s)[1] if caps[i] else 0.0)
+        h = s * aspects[i] + (_caption_fit(caps[i], c.layout, s)[1] if caps[i] else 0.0)
         if columns[-1] and y + h > avail_h + 1e-6:
             columns.append([])
             y = 0.0
@@ -231,8 +254,8 @@ def _place_pictograms(c: LabelContent, size: LabelSize, avail_h: float) -> tuple
         y = MARGIN
         x = x0 + col * (s + PICTO_GAP)
         for i in idx:
-            rect = QRectF(x, y, s, s)
-            y += s
+            rect = QRectF(x, y, s, s * aspects[i])
+            y += rect.height()
             if caps[i]:
                 pt, h = _caption_fit(caps[i], c.layout, s)  # type: ignore[misc]
                 out.append(PlacedPictogram(names[i], rect, caps[i], QRectF(x - PICTO_GAP / 2, y, s + PICTO_GAP, h), pt))
@@ -255,7 +278,25 @@ def layout_label(c: LabelContent, size: LabelSize) -> PlacedLabel:
 
 
 def _layout(c: LabelContent, size: LabelSize) -> PlacedLabel:
+    """Words come first: pictograms grow from their floor size up to PICTO_MM only while no
+    line gets smaller than it is with floor-size pictograms."""
     ensure_fonts()
+    if not c.pictograms:
+        return _layout_at(c, size, 0.0)
+    base = _layout_at(c, size, PICTO_FLOOR_MM[c.layout])
+    s = PICTO_MM[c.layout]
+    while s > PICTO_FLOOR_MM[c.layout] + 1e-9:
+        try:
+            big = _layout_at(c, size, s, [t.point_size for t in base.texts])
+            return big
+        except DoesNotFit:
+            s -= PICTO_STEP_MM
+    return base
+
+
+def _layout_at(c: LabelContent, size: LabelSize, picto_mm: float,
+               min_pts: list[float] | None = None) -> PlacedLabel:
+    """min_pts: no line may shrink below these sizes (DoesNotFit if it would)."""
     roles = {r for r, _ in c.lines}
     styles = LOW_VISION_SECOND if c.layout is Layout.LOW_VISION and "dose" in roles else STYLES[c.layout]
     lines = [(r, t) for r, t in c.lines if t]
@@ -264,7 +305,7 @@ def _layout(c: LabelContent, size: LabelSize) -> PlacedLabel:
     pics: list[PlacedPictogram] = []
     text_w = size.width - 2 * MARGIN
     if c.pictograms:
-        pics, used_w = _place_pictograms(c, size, avail_h)
+        pics, used_w = _place_pictograms(c, size, avail_h, picto_mm)
         text_w -= used_w
 
     text_w *= 0.98  # small safety margin; text is drawn in exactly the width it was measured in
@@ -281,7 +322,8 @@ def _layout(c: LabelContent, size: LabelSize) -> PlacedLabel:
     while sum(hs) + GAP * (len(lines) - 1) > avail_h:
         shrunk = False
         for i, (r, _) in enumerate(lines):
-            if pts[i] - STEP >= styles[r].min_pt - 1e-9:
+            lowest = styles[r].min_pt if min_pts is None else min_pts[i]
+            if pts[i] - STEP >= lowest - 1e-9:
                 pts[i] -= STEP
                 shrunk = True
         if not shrunk:

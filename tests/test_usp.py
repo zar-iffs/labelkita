@@ -191,3 +191,21 @@ def test_usp_labels_have_no_dose_grid(home, tmp_path):
     for c in build_labels(labels, Language.CHINESE, Layout.HEARING, t, "usp"):
         assert ROLE not in {r for r, _ in c.lines}
         assert all(p.startswith("usp:") for p in c.pictograms)
+
+
+def test_usp_pictogram_is_as_wide_as_ours_and_keeps_its_shape(home, tmp_path, real, qtbot):
+    """Uniform size: a USP picture is drawn as wide as one of ours would be, its height following
+    the GIF's own shape (caption and copyright mark included, never cropped or stretched)."""
+    import struct
+    from labelkita.layout import LabelSize, layout_label
+    data = GIF[:6] + struct.pack("<HH", 170, 220) + GIF[10:]  # a GIF the shape of a USP pictogram
+    usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs(), data))
+    master = PhraseTable.load(MASTER_PATH, None)
+    insulin = real[0]
+    ours = layout_label(build_labels([insulin], Language.CHINESE, Layout.HEARING, master)[0], LabelSize.STANDARD_90x60)
+    theirs = layout_label(build_labels([insulin], Language.CHINESE, Layout.HEARING, master, "usp")[0],
+                          LabelSize.STANDARD_90x60)
+    assert theirs.pictograms
+    for p in theirs.pictograms:
+        assert abs(p.rect.height() / p.rect.width() - 220 / 170) < 0.01
+        assert p.rect.width() >= min(q.rect.width() for q in ours.pictograms) - 1e-6
