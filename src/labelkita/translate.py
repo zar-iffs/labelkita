@@ -10,6 +10,10 @@ still shows the PhIS wording so staff can check. Pictograms may carry a caption,
 "name[caption key]" in the table, e.g. "before_food[30 min]"; the caption is looked up
 as kind "caption" in the selected language.
 
+With the USP pictogram set chosen, each of our pictograms is swapped for its USP
+equivalent (see usp.py) and ones USP lacks are left off: USP and LabelKita pictograms are
+never mixed. A "-" entry whose pictograms USP cannot show prints its plain Malay wording.
+
 Left off every new label to make room: the reference number (MRN), the department,
 the supply period, the price and the print time. The warning line stays in Malay only.
 """
@@ -20,6 +24,7 @@ import re
 from .instruction import parse_instruction
 from .model import Language, LabelContent, Layout, PhisLabel, PhraseEntry, UnknownPhrases
 from .phrases import PhraseTable
+from . import usp
 
 OMIT = "-"
 _PICTO = re.compile(r"^(?P<name>[^\[\]]+?)\s*(?:\[(?P<caption>[^\[\]]*)\])?$")
@@ -30,8 +35,8 @@ _MALAY_TEMPLATES = {"dose_line": "{dose} {unit}, {tpd} kali sehari", "dose_line_
 
 
 class _Collector:
-    def __init__(self, table: PhraseTable, lang: Language, required: bool):
-        self.table, self.lang, self.required = table, lang, required
+    def __init__(self, table: PhraseTable, lang: Language, required: bool, use_usp: bool = False):
+        self.table, self.lang, self.required, self.use_usp = table, lang, required, use_usp
         self.missing: list[tuple[str, str, object]] = []
         self.used: list[PhraseEntry] = []
 
@@ -40,6 +45,8 @@ class _Collector:
         text = e.text_for(self.lang) if e else ""
         if e and text.strip() == OMIT:
             self.used.append(e)  # no words in this language; its pictograms say it
+            if self.use_usp and any(self._draw_name(n) is None for n, _ in self._tokens(e)):
+                return e.plain_ms or key  # USP cannot show it: words instead
             return ""
         if e and text:
             self.used.append(e)
@@ -53,16 +60,28 @@ class _Collector:
             return ""
         return fallback if fallback is not None else key
 
+    @staticmethod
+    def _tokens(e: PhraseEntry) -> list[tuple[str, str]]:
+        """(name, caption key) for each pictogram of an entry."""
+        out = []
+        for token in e.pictograms:
+            m = _PICTO.match(token.strip())
+            if m:
+                out.append((m["name"].strip(), (m["caption"] or "").strip()))
+        return out
+
+    def _draw_name(self, name: str) -> str | None:
+        return usp.usp_name(name) if self.use_usp else name
+
     def pictograms(self) -> tuple[list[str], dict[str, str]]:
         """Pictogram names in order of use, and the caption to print under each one that has one."""
         out: list[str] = []
         captions: dict[str, str] = {}
         for e in list(self.used):
-            for token in e.pictograms:
-                m = _PICTO.match(token.strip())
-                if not m:
-                    continue
-                name, cap = m["name"].strip(), (m["caption"] or "").strip()
+            for name, cap in self._tokens(e):
+                name = self._draw_name(name)
+                if name is None:
+                    continue  # USP has no such pictogram: words only
                 if name not in out:
                     out.append(name)
                 if cap and name not in captions:
@@ -114,9 +133,9 @@ def _original(label: PhisLabel) -> str:
 
 
 def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
-         missing: list) -> list[LabelContent]:
+         missing: list, use_usp: bool = False) -> list[LabelContent]:
     malay = lang is Language.MALAY
-    c = _Collector(table, lang, required=not malay)
+    c = _Collector(table, lang, required=not malay, use_usp=use_usp)
     sep = _SEP.get(lang, ", ")
 
     if malay:  # Malay is the source: print it as PhIS wrote it, but still pick up pictograms
@@ -166,11 +185,13 @@ def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
 
 
 def build_labels(labels: list[PhisLabel], lang: Language, layout: Layout,
-                 table: PhraseTable) -> list[LabelContent]:
+                 table: PhraseTable, pictogram_set: str = "ours") -> list[LabelContent]:
+    """pictogram_set: "ours" (LabelKita's own) or "usp" (the imported USP set)."""
+    use_usp = pictogram_set == "usp"
     missing: list = []
     out: list[LabelContent] = []
     for label in labels:
-        out.extend(_one(label, lang, layout, table, missing))
+        out.extend(_one(label, lang, layout, table, missing, use_usp))
     if missing:
         raise UnknownPhrases(missing)
     return out

@@ -11,7 +11,7 @@ from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFileDialog, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
-                               QGridLayout, QMainWindow, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
+                               QGridLayout, QMainWindow, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 from ..layout import DoesNotFit, LabelSize, layout_label
 from ..model import Language, Layout, ReadError, UnknownPhrases
@@ -19,6 +19,7 @@ from ..phis_reader import read_phis_pdf
 from ..phrases import PhraseTable
 from ..render import print_labels as _print_labels, render_preview
 from ..translate import build_labels
+from .. import usp
 from . import theme
 from .icons import icon
 from .logo import logo_icon, logo_pixmap
@@ -29,6 +30,16 @@ LANGS = [(Language.CHINESE, "中文", "Chinese"), (Language.TAMIL, "தமிழ
 LAYOUTS = [(Layout.STANDARD, "Standard", "Same label, translated"),
            (Layout.LOW_VISION, "Low vision", "Large print, 2 labels per medicine"),
            (Layout.HEARING, "Hearing impaired", "Pictures and short wording")]
+PICTO_SETS = [("ours", "LabelKita", ""), ("usp", "USP", "")]
+USP_NOTICE = (
+    "USP Pictograms are licensed by The United States Pharmacopeial Convention to each user, "
+    "free of charge. LabelKita cannot include them.\n\n"
+    "Before importing, accept the USP Pictogram License Agreement and download the GIF zip "
+    "from usp.org (USP Pictograms page).\n\n"
+    "LabelKita copies the images unchanged, with their caption and USP copyright mark, onto this "
+    "computer only. They must not be modified, shared, sold or used as the only instruction for "
+    "the patient.\n\n"
+    "Where USP has no pictogram for an instruction, the label gets words only.")
 SIZES = [(LabelSize.STANDARD_90x60, "9 × 6 cm", ""), (LabelSize.FISICIEN_80x60, "8 × 6 cm FiSiCien", "")]
 PREVIEW_RENDER_DPI = 300  # previews are drawn sharp once, then scaled to fit the window
 PREVIEW_MIN_W, PREVIEW_MAX_W = 260, 420  # card width range in screen points
@@ -245,6 +256,19 @@ class MainWindow(QMainWindow):
         self.size_box.setCurrentIndex([s for s, *_ in SIZES].index(self.label_size))
         self.size_box.blockSignals(False)
         sv.addWidget(self.size_box)
+        sv.addSpacing(4)
+        sv.addWidget(_step(None, "Pictograms"))
+        self.picto_box = OptionGroup(PICTO_SETS, segmented=True)
+        self.pictogram_set = self._settings.get("pictogram_set", "ours")
+        if self.pictogram_set == "usp" and not usp.installed():
+            self.pictogram_set = "ours"
+        self._show_picto_set()
+        sv.addWidget(self.picto_box)
+        self.usp_button = QPushButton(); self.usp_button.setObjectName("Link")
+        self.usp_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.usp_button.clicked.connect(lambda: self.import_usp())
+        self._refresh_usp_button()
+        sv.addWidget(self.usp_button, 0, Qt.AlignmentFlag.AlignRight)
         sv.addStretch()
         self.message = QLabel(EMPTY_TEXT); self.message.setObjectName("Status"); self.message.setWordWrap(True)
         bottom.addWidget(self.message)
@@ -258,6 +282,7 @@ class MainWindow(QMainWindow):
         self.lang_box.currentIndexChanged.connect(self.rebuild)
         self.layout_box.currentIndexChanged.connect(self.rebuild)
         self.size_box.currentIndexChanged.connect(lambda _: self.set_label_size(self.size_box.currentData()))
+        self.picto_box.currentIndexChanged.connect(lambda _: self.set_pictogram_set(self.picto_box.currentData()))
 
         # right: preview
         area = _glass()
@@ -434,7 +459,7 @@ class MainWindow(QMainWindow):
             return
         lang, layout = self.lang_box.currentData(), self.layout_box.currentData()
         try:
-            contents = build_labels(self._labels, lang, layout, self.table)
+            contents = build_labels(self._labels, lang, layout, self.table, self.pictogram_set)
         except UnknownPhrases as e:
             self._status(f"{len(e.missing)} item(s) need a translation before printing.", "warn")
             self._ask_unknown(e.missing)
@@ -602,6 +627,54 @@ class MainWindow(QMainWindow):
         from .contribute_dialog import ContributeDialog
         ContributeDialog(self.table, self).exec()
         self.rebuild()
+
+    # pictogram set: LabelKita's own, or the USP set this pharmacy imported itself
+    def _show_picto_set(self) -> None:
+        self.picto_box.blockSignals(True)
+        self.picto_box.setCurrentIndex([v for v, *_ in PICTO_SETS].index(self.pictogram_set))
+        self.picto_box.blockSignals(False)
+
+    def _refresh_usp_button(self) -> None:
+        self.usp_button.setText("Re-import USP set" if usp.installed() else "Import USP set…")
+        self.usp_button.setToolTip(f"USP Pictograms: {usp.LICENCE_URL}")
+
+    def set_pictogram_set(self, which: str) -> None:
+        if which == "usp" and not usp.installed() and not self.import_usp():
+            which = "ours"
+        self.pictogram_set = which
+        self._settings["pictogram_set"] = which
+        self._save_settings()
+        self._show_picto_set()
+        self.rebuild()
+
+    def _accept_usp_notice(self) -> bool:
+        box = QMessageBox(QMessageBox.Icon.Information, "Import USP pictograms", USP_NOTICE, parent=self)
+        ok = box.addButton("I accept, choose the zip", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        return box.clickedButton() is ok
+
+    def _choose_usp_zip(self) -> str:
+        path, _ = QFileDialog.getOpenFileName(self, "Choose the USP pictogram GIF zip", "", "Zip files (*.zip)")
+        return path
+
+    def import_usp(self) -> bool:
+        """Ask for the licence, then copy the USP GIFs onto this computer. True when the set is ready."""
+        if not self._accept_usp_notice():
+            return False
+        path = self._choose_usp_zip()
+        if not path:
+            return False
+        try:
+            n = usp.import_zip(Path(path))
+        except usp.ImportFailed as e:
+            self._status(str(e), "error")
+            return False
+        self._refresh_usp_button()
+        self._status(f"USP set imported ({n} pictograms), kept on this computer only.", "ok")
+        if self.pictogram_set == "usp":
+            self.rebuild()
+        return True
 
     def show_about(self) -> None:
         from .about_dialog import AboutDialog
