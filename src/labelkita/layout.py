@@ -7,13 +7,14 @@ refused (DoesNotFit) rather than clipped.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QFont, QFontDatabase, QFontMetricsF, QGuiApplication, QImage
 
+from .dose_grid import ASPECT as GRID_ASPECT, ROLE as GRID_ROLE
 from .model import LabelContent, Layout
 
 FONT_DIR = Path(__file__).parent / "fonts"
@@ -77,6 +78,10 @@ STYLES: dict[Layout, dict[str, Style]] = {
                         "notes": Style(12, 7, bold=True),
                         "indication": Style(14, 12, bold=True), "warning": Style(7, 5, bold=True, center=True)},
 }
+# The dose grid is a drawing: for it, pt and min_pt are its height in millimetres.
+STYLES[Layout.STANDARD][GRID_ROLE] = Style(10, 7)
+STYLES[Layout.HEARING][GRID_ROLE] = Style(13, 8)
+STYLES[Layout.LOW_VISION][GRID_ROLE] = Style(18, 10)
 # Low vision label 2 is about how to take the medicine; the drug name is already big on label 1.
 LOW_VISION_SECOND = {**STYLES[Layout.LOW_VISION], "drug": Style(9, 7, bold=True)}
 PICTO_MM = {Layout.STANDARD: 11.0, Layout.HEARING: 15.0, Layout.LOW_VISION: 15.0}
@@ -235,6 +240,17 @@ def _place_pictograms(c: LabelContent, size: LabelSize, avail_h: float) -> tuple
 
 
 def layout_label(c: LabelContent, size: LabelSize) -> PlacedLabel:
+    """The dose grid only repeats the dose line, so if the label is too full it is left off
+    rather than refusing the label."""
+    try:
+        return _layout(c, size)
+    except DoesNotFit:
+        if not any(r == GRID_ROLE for r, _ in c.lines):
+            raise
+        return _layout(replace(c, lines=[(r, t) for r, t in c.lines if r != GRID_ROLE]), size)
+
+
+def _layout(c: LabelContent, size: LabelSize) -> PlacedLabel:
     ensure_fonts()
     roles = {r for r, _ in c.lines}
     styles = LOW_VISION_SECOND if c.layout is Layout.LOW_VISION and "dose" in roles else STYLES[c.layout]
@@ -251,10 +267,11 @@ def layout_label(c: LabelContent, size: LabelSize) -> PlacedLabel:
     pts = [styles[r].pt for r, _ in lines]
 
     def shown():
-        return [_with_breaks(r, t, pt, styles[r].bold, text_w) for (r, t), pt in zip(lines, pts)]
+        return [t if r == GRID_ROLE else _with_breaks(r, t, pt, styles[r].bold, text_w) for (r, t), pt in zip(lines, pts)]
 
     def heights():
-        return [_height_mm(t, pt, styles[r].bold, text_w) for (r, _), t, pt in zip(lines, shown(), pts)]
+        return [min(pt, text_w / GRID_ASPECT) if r == GRID_ROLE else _height_mm(t, pt, styles[r].bold, text_w)
+                for (r, _), t, pt in zip(lines, shown(), pts)]
 
     hs = heights()
     while sum(hs) + GAP * (len(lines) - 1) > avail_h:
