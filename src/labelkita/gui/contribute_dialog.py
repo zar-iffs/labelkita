@@ -31,7 +31,8 @@ class ContributeDialog(QDialog):
     KINDS = [("phrase", "Instruction or note (e.g. Sila ambil ubat SELEPAS makan)"),
              ("indication", "What it's for (e.g. Kencing manis)"), ("route", "Where it goes (e.g. Dibawah Kulit)"),
              ("verb", "Action (e.g. Ambil, Suntik, Titis)"), ("unit", "Unit (e.g. biji, supp)"),
-             ("warning", "Warning")]
+             ("warning", "Warning"),
+             ("usp_words", "Words for USP mode, where USP has no pictogram (e.g. Suntik 30 minit SEBELUM makan)")]
 
     def __init__(self, table: PhraseTable, parent=None):
         super().__init__(parent)

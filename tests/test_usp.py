@@ -1,0 +1,193 @@
+"""The optional USP pictogram set: imported by each user, never shipped, never mixed with ours."""
+import base64
+import zipfile
+
+import pytest
+
+from labelkita import usp
+from labelkita.model import Language, Layout
+from labelkita.phis_reader import read_phis_pdf
+from labelkita.app import MASTER_PATH
+from labelkita.phrases import PhraseTable
+from labelkita.translate import build_labels
+from conftest import FIX
+
+# a valid 1x1 GIF (stands in for the USP images, which are not in this repository)
+GIF = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("LABELKITA_HOME", str(tmp_path / "home"))
+    return tmp_path / "home"
+
+
+def make_zip(path, names, data=GIF):
+    with zipfile.ZipFile(path, "w") as z:
+        for n in names:
+            z.writestr(n, data)
+        z.writestr("pictogif/README.TXT", "readme")
+        z.writestr("pictogif/INDEX.PDF", "%PDF")
+    return path
+
+
+def all_usp_gifs():
+    return [f"pictogif/{n}.GIF" for n in usp.USP_MAP.values()]
+
+
+def test_import_copies_only_the_gif_pictograms_unchanged(home, tmp_path):
+    z = make_zip(tmp_path / "pictogif.zip", all_usp_gifs() + ["pictogif/05a.gif", "../12.GIF", "x/notes.GIF"])
+    assert not usp.installed()
+    n = usp.import_zip(z)
+    assert usp.installed()
+    assert n == len(set(usp.USP_MAP.values())) + 2  # 05A, and 12 lands in the USP folder by its name only
+    assert (usp.usp_dir() / "18.GIF").read_bytes() == GIF
+    assert (usp.usp_dir() / "05A.GIF").exists()
+    assert (usp.usp_dir() / "12.GIF").exists() and not (home.parent / "12.GIF").exists()
+    assert sorted(p.name for p in usp.usp_dir().iterdir() if not p.name.endswith(".GIF")) == []
+
+
+def test_import_rejects_files_that_are_not_the_usp_gif_zip(home, tmp_path):
+    bad = tmp_path / "bad.zip"
+    bad.write_bytes(b"not a zip")
+    with pytest.raises(usp.ImportFailed, match="not a zip"):
+        usp.import_zip(bad)
+    eps = make_zip(tmp_path / "pictoeps.zip", ["pictoeps/18.EPS"])
+    with pytest.raises(usp.ImportFailed, match="GIF zip"):
+        usp.import_zip(eps)
+    assert not usp.installed()
+
+
+def test_import_skips_files_that_are_not_gifs(home, tmp_path):
+    z = make_zip(tmp_path / "p.zip", all_usp_gifs())
+    with zipfile.ZipFile(z, "a") as f:
+        f.writestr("pictogif/99.GIF", b"MZ not a picture")
+    usp.import_zip(z)
+    assert usp.image_path("99") is None
+
+
+def test_usp_names_only_for_mapped_and_imported(home, tmp_path):
+    assert usp.usp_name("with_food") is None  # not imported yet
+    usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs()))
+    assert usp.usp_name("with_food") == "usp:18"
+    assert usp.usp_name("after_food") is None  # USP only has "1 hour / 2 hours after meals"
+
+
+@pytest.fixture
+def real():
+    return read_phis_pdf(FIX / "phis-real-anon-5-meds.pdf")
+
+
+def test_usp_mode_swaps_pictograms_and_never_mixes(home, tmp_path, real):
+    usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs()))
+    master = PhraseTable.load(MASTER_PATH, None)
+    [ours] = build_labels([real[0]], Language.CHINESE, Layout.STANDARD, master)
+    [c] = build_labels([real[0]], Language.CHINESE, Layout.STANDARD, master, "usp")
+    assert ours.pictograms == ["inject_under_skin", "before_food_30min", "refrigerate"]
+    assert c.pictograms == ["usp:61", "usp:20"]  # no USP "before food": left off, not filled with ours
+    assert c.captions == {"usp:20": "2-8°C"}
+    # the 30-minutes-before-food instruction lost its pictogram, so it is printed in Chinese words
+    assert "饭前30分钟注射" in dict(c.lines)["notes"]
+    [ta] = build_labels([real[0]], Language.TAMIL, Layout.STANDARD, master, "usp")
+    assert "உணவுக்கு 30 நிமிடம் முன் ஊசி போடவும்" in dict(ta.lines)["notes"]
+    assert c.unverified  # draft wording: the banner asks staff to check it
+    assert all(p.startswith("usp:") for p in c.pictograms)
+
+
+def test_usp_mode_without_import_gives_words_only(home, real):
+    master = PhraseTable.load(MASTER_PATH, None)
+    for label in real:
+        for c in build_labels([label], Language.TAMIL, Layout.HEARING, master, "usp"):
+            assert c.pictograms == []
+
+
+def test_usp_picture_is_drawn_from_this_computer_only(home, tmp_path):
+    from labelkita.render import pictogram_path
+    assert pictogram_path("usp:18") is None
+    usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs()))
+    assert pictogram_path("usp:18") == usp.usp_dir() / "18.GIF"
+
+
+def test_usp_labels_render(home, tmp_path, real, qtbot):
+    from labelkita.layout import LabelSize, layout_label
+    from labelkita.render import render_pdf_bytes, render_preview
+    usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs()))
+    master = PhraseTable.load(MASTER_PATH, None)
+    contents = build_labels(real, Language.CHINESE, Layout.HEARING, master, "usp")
+    placed = [layout_label(c, LabelSize.STANDARD_90x60) for c in contents]
+    assert render_pdf_bytes(placed, LabelSize.STANDARD_90x60).startswith(b"%PDF")
+    assert not render_preview(placed[0], 100).isNull()
+
+
+def test_no_usp_images_in_the_app_package():
+    from pathlib import Path
+    import labelkita
+    root = Path(labelkita.__file__).parent
+    assert not [p for p in root.rglob("*") if p.suffix.lower() in (".gif", ".eps")]
+
+
+def _window(qtbot, tmp_path):
+    import shutil
+    from labelkita.gui.main_window import MainWindow
+    shutil.copy(FIX / "phrases-test.csv", tmp_path / "master.csv")
+    table = PhraseTable.load(tmp_path / "master.csv", tmp_path / "local.csv")
+    w = MainWindow(table, tmp_path / "settings.json")
+    qtbot.addWidget(w)
+    return w
+
+
+def test_choosing_usp_asks_for_the_licence_then_the_zip(home, tmp_path, qtbot, monkeypatch):
+    import json
+    from labelkita.gui.main_window import MainWindow
+    w = _window(qtbot, tmp_path)
+    assert w.pictogram_set == "ours" and w.usp_button.text() == "Import USP set…"
+    # pharmacist cancels the licence notice: stays on our set
+    monkeypatch.setattr(MainWindow, "_accept_usp_notice", lambda self: False)
+    w.picto_box._group.button(1).click()
+    assert w.pictogram_set == "ours" and w.picto_box.currentData() == "ours"
+    # accepts and picks the zip: USP set is used and remembered
+    z = make_zip(tmp_path / "pictogif.zip", all_usp_gifs())
+    monkeypatch.setattr(MainWindow, "_accept_usp_notice", lambda self: True)
+    monkeypatch.setattr(MainWindow, "_choose_usp_zip", lambda self: str(z))
+    w.picto_box._group.button(1).click()
+    assert w.pictogram_set == "usp" and w.usp_button.text() == "Re-import USP set"
+    assert json.loads((tmp_path / "settings.json").read_text())["pictogram_set"] == "usp"
+    w.open_pdf(FIX / "sample-3-meds.pdf")
+    w.set_choice(Language.CHINESE, Layout.HEARING)
+    assert w.preview_count() == 3
+    assert all(p.name.startswith("usp:") for pl in w._placed for p in pl.pictograms)
+
+
+def test_saved_usp_choice_falls_back_when_the_set_is_gone(home, tmp_path, qtbot):
+    import json
+    (tmp_path / "settings.json").write_text(json.dumps({"pictogram_set": "usp"}))
+    w = _window(qtbot, tmp_path)
+    assert w.pictogram_set == "ours"
+
+
+def test_usp_words_fall_back_to_plain_malay_when_missing(home, tmp_path, real):
+    usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs()))
+    lines = MASTER_PATH.read_text(encoding="utf-8").splitlines()
+    table_path = tmp_path / "no-usp-words.csv"
+    table_path.write_text("\n".join(l for l in lines if not l.startswith("usp_words,")) + "\n", encoding="utf-8")
+    t = PhraseTable.load(table_path, None)
+    [c] = build_labels([real[0]], Language.CHINESE, Layout.STANDARD, t, "usp")
+    assert "suntik 30 minit sebelum makan" in dict(c.lines)["notes"]
+
+
+def test_our_set_still_prints_no_words_for_injection_timing(home, tmp_path, real):
+    usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs()))
+    [c] = build_labels([real[0]], Language.CHINESE, Layout.STANDARD, PhraseTable.load(MASTER_PATH, None))
+    assert "notes" not in dict(c.lines)
+
+
+def test_usp_labels_have_no_dose_grid(home, tmp_path):
+    from labelkita.dose_grid import ROLE
+    usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs()))
+    labels = read_phis_pdf(FIX / "sample-3-meds.pdf")
+    t = PhraseTable.load(FIX / "phrases-test.csv", None)
+    ours = build_labels(labels, Language.CHINESE, Layout.HEARING, t)
+    assert any(r == ROLE for c in ours for r, _ in c.lines)  # our set shows the grid
+    for c in build_labels(labels, Language.CHINESE, Layout.HEARING, t, "usp"):
+        assert ROLE not in {r for r, _ in c.lines}
+        assert all(p.startswith("usp:") for p in c.pictograms)
