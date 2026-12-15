@@ -51,6 +51,10 @@ SKINS: dict[str, dict[str, str]] = {
 
 SKIN_NAMES = {"glass": "Light glass", "dark": "Dark glass"}
 
+# RULE (do not break): a :hover/:checked/:default/... state may change colours and borders only, never
+# font, font-size, font-weight, padding or margin. Qt sizes a widget from its normal state, so a state that
+# makes the text bolder or bigger is drawn wider than the widget and gets cut off (v0.1.3: the bold default
+# button "I accept, choose the zip"). tests/test_ui_fit.py checks this rule.
 _TEMPLATE = """
 * {{ color: {TEXT}; }}
 QWidget#Root, QDialog {{ background: {GRADIENT}; }}
@@ -85,9 +89,10 @@ QPushButton#Option:hover {{ background: {HOVER}; border-color: {OPTION_HOVER_BOR
 QPushButton#Option:checked {{ border: 2px solid {ACCENT}; background: {ACCENT_TINT}; }}
 QLabel#OptionTitle {{ font-size: 14px; font-weight: 700; }}
 QLabel#OptionSub {{ font-size: 12px; color: {MUTED}; }}
-QPushButton#Segment {{ background: {SOFT}; border: 1px solid {CARD_BORDER}; padding: 8px 10px; font-size: 13px; }}
+QPushButton#Segment {{ background: {SOFT}; border: 1px solid {CARD_BORDER}; padding: 8px 10px; font-size: 13px;
+                      font-weight: 700; }}
 QPushButton#Segment:hover {{ background: {HOVER}; }}
-QPushButton#Segment:checked {{ background: {ACCENT}; color: white; border-color: {ACCENT}; font-weight: 700; }}
+QPushButton#Segment:checked {{ background: {ACCENT}; color: white; border-color: {ACCENT}; }}
 
 QPushButton#Primary {{ background: {ACCENT}; color: white; border: none; border-radius: 14px; padding: 14px;
                       font-size: 16px; font-weight: 800; }}
@@ -107,10 +112,10 @@ QPushButton#ZoomFit:checked {{ background: {ACCENT}; color: white; border-color:
 QLabel#ZoomLevel {{ color: {MUTED}; font-size: 12px; font-weight: 700; }}
 QPushButton#Link {{ background: transparent; border: none; color: {ACCENT_LINK}; font-size: 12px; font-weight: 700; }}
 
-QFrame#Toast {{ border-radius: 12px; background: {TOAST_BG}; border: 1px solid {CARD_BORDER}; }}
-QFrame#Toast[kind="ok"] {{ background: {TOAST_OK_BG}; border-color: {OK}; }}
-QFrame#Toast[kind="error"] {{ background: {TOAST_ERR_BG}; border-color: {ERR}; }}
-QFrame#Toast[kind="warn"] {{ background: {TOAST_WARN_BG}; border-color: {WARN_BORDER}; }}
+QFrame#Toast {{ border-radius: 10px; background: {SOFT}; border: 1px solid {CARD_BORDER}; }}
+QFrame#Toast[kind="ok"] {{ background: {OK_BG}; border-color: {OK_BG}; }}
+QFrame#Toast[kind="error"] {{ background: {ERR_BG}; border-color: {ERR}; }}
+QFrame#Toast[kind="warn"] {{ background: {WARN_BG}; border-color: {WARN_BORDER}; }}
 QLabel#Status {{ font-size: 12px; color: {MUTED}; }}
 QLabel#Status[kind="ok"] {{ color: {OK}; }}
 QLabel#Status[kind="error"] {{ color: {ERR}; }}
@@ -118,9 +123,9 @@ QLabel#Status[kind="warn"] {{ color: {WARN}; }}
 QPushButton#ToastClose {{ background: transparent; border: none; color: {MUTED}; font-size: 16px; font-weight: 700;
                          padding: 0; }}
 QPushButton#ToastClose:hover {{ color: {TEXT}; }}
-QLabel#UpdateStatus {{ color: {MUTED}; }}
-QLabel#UpdateStatus[kind="ok"] {{ background: {OK_BG}; color: {OK}; border-radius: 10px; padding: 8px 10px; }}
-QLabel#UpdateStatus[kind="error"] {{ background: {ERR_BG}; color: {ERR}; border-radius: 10px; padding: 8px 10px; }}
+QLabel#UpdateStatus {{ color: {MUTED}; border-radius: 10px; padding: 8px 10px; }}
+QLabel#UpdateStatus[kind="ok"] {{ background: {OK_BG}; color: {OK}; }}
+QLabel#UpdateStatus[kind="error"] {{ background: {ERR_BG}; color: {ERR}; }}
 QLabel#Banner {{ background: {WARN_BG}; color: {WARN}; border: 1px solid {WARN_BORDER};
                 border-radius: 12px; padding: 9px 12px; font-size: 12px; }}
 
@@ -141,9 +146,10 @@ QComboBox QAbstractItemView {{ background: {TOOLTIP}; selection-background-color
 QGroupBox {{ background: {CARD}; border: 1px solid {CARD_BORDER}; border-radius: 12px; margin-top: 14px;
             padding: 12px; font-weight: 700; }}
 QGroupBox::title {{ subcontrol-origin: margin; left: 12px; padding: 0 4px; }}
-QDialog QPushButton {{ background: {SOFT}; border: 1px solid {CARD_BORDER}; border-radius: 10px; padding: 8px 16px; }}
+QDialog QPushButton {{ background: {SOFT}; border: 1px solid {CARD_BORDER}; border-radius: 10px; padding: 8px 16px;
+                      font-weight: 700; }}
 QDialog QPushButton:hover {{ background: {HOVER}; }}
-QDialog QPushButton:default {{ background: {ACCENT}; color: white; border-color: {ACCENT}; font-weight: 700; }}
+QDialog QPushButton:default {{ background: {ACCENT}; color: white; border-color: {ACCENT}; }}
 QDialog QPushButton:disabled {{ color: {HINT}; }}
 QToolTip {{ background: {TOOLTIP}; color: {TEXT}; border: 1px solid {LINE}; padding: 4px 6px; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 4px; }}

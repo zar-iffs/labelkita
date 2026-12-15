@@ -7,7 +7,8 @@ from urllib.request import urlopen
 
 from PySide6.QtCore import QObject, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QDialog, QFileDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import (QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea,
+                               QVBoxLayout, QWidget)
 
 from .. import __version__
 from ..paths import user_dir
@@ -25,8 +26,16 @@ class AboutDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("About")
         self._table, self._on_updated, self._fetch = table, on_data_updated, fetch
-        self.setMinimumSize(460, 400)
-        v = QVBoxLayout(self); v.setContentsMargins(24, 20, 24, 20); v.setSpacing(10)
+        self.setMinimumWidth(460)
+        outer = QVBoxLayout(self); outer.setContentsMargins(24, 20, 24, 20); outer.setSpacing(10)
+        # on a small screen with large Windows scaling the text scrolls; Close always stays in view
+        self._scroll = QScrollArea(); self._scroll.setObjectName("DialogScroll"); self._scroll.setWidgetResizable(True)
+        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._host = QWidget(); self._host.setObjectName("DialogHost")
+        v = QVBoxLayout(self._host); v.setContentsMargins(0, 0, 8, 0); v.setSpacing(10)
+        self._scroll.setWidget(self._host)
+        outer.addWidget(self._scroll, 1)
         from .logo import logo_pixmap
         top = QHBoxLayout(); top.setSpacing(14)
         lg = QLabel(); lg.setPixmap(logo_pixmap(64)); lg.setFixedSize(64, 64)
@@ -53,7 +62,7 @@ class AboutDialog(QDialog):
         row.addWidget(self.update_button); row.addStretch()
         v.addLayout(row)
         self.status = QLabel(""); self.status.setObjectName("UpdateStatus")
-        self.status.setWordWrap(True)
+        self.status.setWordWrap(True); self.status.hide()
         v.addWidget(self.status)
         self._app_url = None
         self.app_button = QPushButton("Download new app version")
@@ -62,7 +71,8 @@ class AboutDialog(QDialog):
         v.addWidget(self.app_button)
         v.addStretch()
         close = QPushButton("Close"); close.clicked.connect(self.accept)
-        v.addWidget(close, 0, Qt.AlignmentFlag.AlignRight)
+        outer.addWidget(close, 0, Qt.AlignmentFlag.AlignRight)
+        self._grow_to_fit()
 
     def start_check(self) -> None:
         """Check in the background so the window doesn't freeze while GitHub answers."""
@@ -118,18 +128,24 @@ class AboutDialog(QDialog):
 
     def _set_status(self, text: str, kind: str = "") -> None:
         self.status.setText(text)
+        self.status.setVisible(bool(text))
         self.status.setProperty("kind", kind)
         self.status.style().unpolish(self.status)
         self.status.style().polish(self.status)
         self._grow_to_fit()
 
     def _grow_to_fit(self) -> None:
-        """Long messages wrap onto more lines; make the dialog tall enough to show all of them."""
-        lay = self.layout()
-        lay.activate()
-        need = lay.totalHeightForWidth(self.width()) if lay.hasHeightForWidth() else lay.totalSizeHint().height()
-        if need > self.height():
-            self.resize(self.width(), need)
+        """Long messages wrap onto more lines; make the dialog tall enough to show all of them, as far as
+        the screen allows (beyond that the text scrolls)."""
+        from .screenfit import resize_within_screen
+        width = max(self.width(), self.minimumWidth())
+        inner = self._host.layout()
+        inner.activate()
+        host_w = width - 48 - 8
+        host_h = inner.totalHeightForWidth(host_w) if inner.hasHeightForWidth() else inner.totalSizeHint().height()
+        need = host_h + 40 + 10 + self.layout().itemAt(1).sizeHint().height() + 4
+        if need > self.height() or self.width() < width:
+            resize_within_screen(self, width, max(need, self.height()))
 
     def export_additions(self, dest: Path | None = None) -> None:
         if dest is None:

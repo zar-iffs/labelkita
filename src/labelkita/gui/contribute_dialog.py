@@ -30,11 +30,13 @@ class _Status(QLabel):
 
 
 class ContributeDialog(QDialog):
-    KINDS = [("phrase", "Instruction or note (e.g. Sila ambil ubat SELEPAS makan)"),
-             ("indication", "What it's for (e.g. Kencing manis)"), ("route", "Where it goes (e.g. Dibawah Kulit)"),
-             ("verb", "Action (e.g. Ambil, Suntik, Titis)"), ("unit", "Unit (e.g. biji, supp)"),
-             ("warning", "Warning"),
-             ("usp_words", "Words for USP mode, where USP has no pictogram (e.g. Suntik 30 minit SEBELUM makan)")]
+    # short names in the box (a long one would be cut off); the example shows on its own line below it
+    KINDS = [("phrase", "Instruction or note"), ("indication", "What it's for"), ("route", "Where it goes"),
+             ("verb", "Action"), ("unit", "Unit"), ("warning", "Warning"), ("usp_words", "Words for USP mode")]
+    KIND_HINTS = {"phrase": "e.g. Sila ambil ubat SELEPAS makan", "indication": "e.g. Kencing manis",
+                  "route": "e.g. Dibawah Kulit", "verb": "e.g. Ambil, Suntik, Titis", "unit": "e.g. biji, supp",
+                  "warning": "e.g. UBAT TERKAWAL JAUHI DARIPADA KANAK-KANAK",
+                  "usp_words": "Wording printed where USP has no pictogram, e.g. Suntik 30 minit SEBELUM makan"}
 
     def __init__(self, table: PhraseTable, parent=None):
         super().__init__(parent)
@@ -64,6 +66,10 @@ class ContributeDialog(QDialog):
         self.kind_box.setMinimumContentsLength(16)
         for k, label in self.KINDS:
             self.kind_box.addItem(label, k)
+        self.kind_hint = QLabel(""); self.kind_hint.setObjectName("Muted"); self.kind_hint.setWordWrap(True)
+        self.kind_box.currentIndexChanged.connect(
+            lambda _: self.kind_hint.setText(self.KIND_HINTS.get(self.kind_box.currentData(), "")))
+        self.kind_hint.setText(self.KIND_HINTS[self.KINDS[0][0]])
         self.key_edit = QLineEdit(); self.key_edit.setPlaceholderText("Malay, exactly as printed by MyPhIS")
         self.zh_edit, self.ta_edit, self.sem_edit = QLineEdit(), QLineEdit(), QLineEdit()
         self.plain_edit = QLineEdit(); self.plain_edit.setPlaceholderText("Optional: short plain Malay")
@@ -73,6 +79,8 @@ class ContributeDialog(QDialog):
                          ("Tamil", self.ta_edit), ("Semai", self.sem_edit), ("Plain Malay", self.plain_edit),
                          ("Pictograms", self.picto_edit), ("Your name", self.name_edit)):
             f.addRow(label, w)
+            if w is self.kind_box:
+                f.addRow("", self.kind_hint)
             if isinstance(w, QLineEdit):
                 w.textChanged.connect(self._validate)
         v.addLayout(f)

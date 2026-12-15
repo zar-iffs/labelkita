@@ -131,14 +131,14 @@ class OptionCard(QPushButton):
 
 
 class Toast(QFrame):
-    """A short message floating at the bottom of the sidebar. Good news fades away by itself;
-    problems stay until the pharmacist closes them or something changes."""
+    """A quiet status strip at the top of the preview panel, in the layout, so it never covers a control.
+    Good news fades away by itself; problems stay until the pharmacist closes them or something changes."""
     OK_SECONDS = 5
 
-    def __init__(self, parent: QWidget):
+    def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("Toast")
-        h = QHBoxLayout(self); h.setContentsMargins(12, 9, 6, 9); h.setSpacing(6)
+        h = QHBoxLayout(self); h.setContentsMargins(12, 7, 6, 7); h.setSpacing(6)
         self.label = QLabel(""); self.label.setObjectName("Status"); self.label.setWordWrap(True)
         h.addWidget(self.label, 1)
         self.close_button = QPushButton("×"); self.close_button.setObjectName("ToastClose")
@@ -146,10 +146,6 @@ class Toast(QFrame):
         self.close_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.close_button.clicked.connect(self.hide)
         h.addWidget(self.close_button, 0, Qt.AlignmentFlag.AlignTop)
-        shadow = QGraphicsDropShadowEffect(self)
-        shadow.setBlurRadius(22); shadow.setOffset(0, 4)
-        shadow.setColor(QColor(*map(int, theme.colors()["CARD_SHADOW"].split(","))))
-        self.setGraphicsEffect(shadow)
         self._timer = QTimer(self); self._timer.setSingleShot(True); self._timer.timeout.connect(self.hide)
         self.hide()
 
@@ -164,20 +160,7 @@ class Toast(QFrame):
             return
         if kind in ("ok", ""):
             self._timer.start(int(self.OK_SECONDS * 1000))
-        self.show(); self.raise_()
-        self.place()
-
-    def place(self) -> None:
-        """Sit just above the print button, full sidebar width."""
-        host = self.parentWidget()
-        anchor = getattr(host, "toast_anchor", None)
-        if host is None or anchor is None:
-            return
-        w = host.width() - 32
-        h = self.heightForWidth(w) if self.hasHeightForWidth() else self.sizeHint().height()
-        h = max(h, self.sizeHint().height())
-        bottom = anchor.mapTo(host, anchor.rect().topLeft()).y() - 10
-        self.setGeometry(16, bottom - h, w, h)
+        self.show()
 
 
 class OptionGroup(QWidget):
@@ -395,17 +378,15 @@ class MainWindow(QMainWindow):
         self._refresh_usp_button()
         sv.addWidget(self.usp_button, 0, Qt.AlignmentFlag.AlignRight)
         sv.addStretch()
-        self.toast = Toast(side)
+        self.toast = Toast()
         self.message = self.toast.label
         self.message.setText(EMPTY_TEXT)
-        side.toast_anchor = None  # set below, once the print button exists
         self._side = side
         self.print_button = QPushButton("  Print labels"); self.print_button.setObjectName("Primary")
         self.print_button.setIcon(icon("print", "#FFFFFF", 22)); self.print_button.setIconSize(QSize(22, 22))
         self.print_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.print_button.clicked.connect(self.print_labels)
         bottom.addWidget(self.print_button)
-        side.toast_anchor = self.print_button
         body.addWidget(side)
 
         self.lang_box.currentIndexChanged.connect(self.rebuild)
@@ -429,6 +410,7 @@ class MainWindow(QMainWindow):
         top.addStretch()
         top.addWidget(self.select_all_button); top.addWidget(self.select_none_button)
         av.addLayout(top)
+        av.addWidget(self.toast)  # status messages: under the heading, pushing the previews down, never on top
         self._preview_area = area
         meta_row = self._meta_row = QBoxLayout(QBoxLayout.Direction.LeftToRight); meta_row.setSpacing(10)
         meta_row.addWidget(self.preview_meta, 1)  # own line, so it is never squeezed by Select all/none
@@ -454,7 +436,6 @@ class MainWindow(QMainWindow):
         av.addWidget(self._scroll, 1)
         self._scroll.hide()
         self._scroll.viewport().installEventFilter(self)
-        side.installEventFilter(self)
         z = self._settings.get("preview_zoom", "fit")
         self._zoom: int | None = z if z in ZOOM_STEPS else None  # None = fit the preview panel
         self._wheel_delta = 0
@@ -497,7 +478,7 @@ class MainWindow(QMainWindow):
 
     # status line
     def _status(self, text: str, kind: str = "") -> None:
-        """Show a message above the print button. "ok" fades by itself; warnings and errors stay
+        """Show a message at the top of the preview panel. "ok" fades by itself; warnings and errors stay
         until closed with × or replaced."""
         self.toast.show_message(text, kind)
 
@@ -535,7 +516,6 @@ class MainWindow(QMainWindow):
         self.setStyleSheet(css)
         for b in (self.skin_button, self.help_button, self.contribute_button, self.about_button):
             b.graphicsEffect().setColor(QColor(*map(int, theme.colors()["SHADOW"].split(","))))
-        self.toast.graphicsEffect().setColor(QColor(*map(int, theme.colors()["CARD_SHADOW"].split(","))))
         self._refresh_skin_button()
         ticks = [b.isChecked() for b in self.tick_boxes]
         self.rebuild()  # redraws the preview card shadows; keep the pharmacist's ticks
@@ -825,8 +805,6 @@ class MainWindow(QMainWindow):
         return True
 
     def eventFilter(self, obj, e):
-        if obj is getattr(self, "_side", None) and e.type() == QEvent.Type.Resize and self.toast.isVisible():
-            QTimer.singleShot(0, self.toast.place)
         if obj is self._scroll.viewport() and e.type() == QEvent.Type.Resize:
             QTimer.singleShot(0, self._reflow)
         if obj is self._scroll.viewport() and e.type() == QEvent.Type.Wheel and self._wheel_zoom(e):
@@ -939,12 +917,17 @@ class MainWindow(QMainWindow):
         self._show_picto_set()
         self.rebuild()
 
-    def _accept_usp_notice(self) -> bool:
+    def usp_notice_box(self) -> QMessageBox:
         box = QMessageBox(QMessageBox.Icon.Information, "Import USP pictograms", USP_NOTICE, parent=self)
-        ok = box.addButton("I accept, choose the zip", QMessageBox.ButtonRole.AcceptRole)
+        box.accept_button = box.addButton("I accept, choose the zip", QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(box.accept_button)
+        return box
+
+    def _accept_usp_notice(self) -> bool:
+        box = self.usp_notice_box()
         box.exec()
-        return box.clickedButton() is ok
+        return box.clickedButton() is box.accept_button
 
     def _choose_usp_zip(self) -> str:
         path, _ = QFileDialog.getOpenFileName(self, "Choose the USP pictogram GIF zip", "", "Zip files (*.zip)")
