@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import re
 
+from .dose_grid import ROLE as GRID_ROLE, TIMES, dose_grid
 from .instruction import parse_instruction
 from .model import Language, LabelContent, Layout, PhisLabel, PhraseEntry, UnknownPhrases
 from .phrases import PhraseTable
@@ -172,14 +173,20 @@ def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
     ids = ("ic_rn", label.ic_number)  # no reference number (MRN) or department
     facility = ("facility", label.facility)
     drug = ("drug", label.drug)
-    how = ([("dose", dose)] + ([("instruction", instruction)] if instruction else [])
+    pics, captions = c.pictograms()
+    slots = parse_instruction([label.dose_line])
+    # the dose grid is LabelKita's own drawing, so never on a USP label (no mixing)
+    grid = "" if c.use_usp else dose_grid(slots.dose, slots.unit, slots.times_per_day, pics)
+    if grid:  # the grid shows the times, so the separate time-of-day pictograms go
+        pics = [p for p in pics if p not in TIMES]
+    how = ([("dose", dose)] + ([(GRID_ROLE, grid)] if grid else [])
+           + ([("instruction", instruction)] if instruction else [])
            + ([("notes", notes)] if notes else []))
     originals = [] if malay else [("instruction_ms", _original(label))]
     printed_date = label.printed_at.split(" ")[0] if label.printed_at else ""  # date only, no time
     supply = ("quantity_date", "   ".join(x for x in (label.quantity, printed_date) if x))
     ind = [("indication", indication)] if indication else []
     warn = ("warning", warning)
-    pics, captions = c.pictograms()
     unverified = any(not e.verified for e in c.used)
 
     if layout is Layout.LOW_VISION:

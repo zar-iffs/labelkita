@@ -188,8 +188,8 @@ def test_real_insulin_label_in_chinese(real, master):
     assert ("dose", "注射：每次1单位，每天2次") in c.lines
     # under the skin / 30 min before food / fridge / don't freeze: pictograms, no words
     assert {r for r, _ in c.lines}.isdisjoint({"instruction", "notes"})
-    assert c.pictograms == ["inject_under_skin", "before_food", "refrigerate"]
-    assert c.captions == {"before_food": "30分钟", "refrigerate": "2-8°C"}
+    assert c.pictograms == ["inject_under_skin", "before_food_30min", "refrigerate"]
+    assert c.captions == {"before_food_30min": "30分钟", "refrigerate": "2-8°C"}
     ms = dict(c.lines)["instruction_ms"]  # the Malay original keeps everything for checking
     for part in ("Suntik 1 unit 2 kali sehari", "Dibawah Kulit", "Suntik 30 minit SEBELUM makan",
                  "Simpan dalam petisejuk (2-8 C)", "Jangan Dibekukan."):
@@ -200,7 +200,7 @@ def test_real_insulin_label_in_malay_keeps_all_wording(real, master):
     [c] = build_labels([real[0]], Language.MALAY, Layout.HEARING, master)
     assert ("instruction", "Dibawah Kulit") in c.lines
     assert ("notes", "Suntik 30 minit SEBELUM makan. Simpan dalam petisejuk (2-8 C). Jangan Dibekukan.") in c.lines
-    assert c.captions == {"before_food": "30 minit", "refrigerate": "2-8°C"}
+    assert c.captions == {"before_food_30min": "30 minit", "refrigerate": "2-8°C"}
 
 
 def test_real_label_without_indication_has_no_indication_line(real, master):
@@ -219,5 +219,32 @@ def test_real_as_needed_suppository_is_not_told_to_swallow(real, master):
 def test_real_low_vision_second_label_is_only_how_to_take(real, master):
     a, b = build_labels([real[0]], Language.TAMIL, Layout.LOW_VISION, master)
     assert {r for r, _ in b.lines} == {"patient", "drug", "dose"}
-    assert b.captions == {"before_food": "30 நிமிடம்", "refrigerate": "2-8°C"}
+    assert b.captions == {"before_food_30min": "30 நிமிடம்", "refrigerate": "2-8°C"}
     assert {"instruction_ms", "quantity_date", "warning", "indication"} <= {r for r, _ in a.lines}
+
+
+def test_dose_grid_default_rule_and_named_times():
+    from labelkita.dose_grid import dose_grid
+    assert dose_grid("1", "biji", "1", []) == "1|||"
+    assert dose_grid("2", "biji", "2", []) == "2|||2"
+    assert dose_grid("1", "kapsul", "3", []) == "1|1||1"
+    assert dose_grid("1", "biji", "4", []) == "1|1|1|1"
+    assert dose_grid("1", "biji", "1", ["night"]) == "|||1"           # PhIS named the time
+    assert dose_grid("1", "biji", "2", ["night"]) == ""               # names don't match: no guess
+    assert dose_grid("1", "biji", "2", ["as_needed"]) == ""
+    assert dose_grid("1", "supp", "2", []) == ""                      # tablets and capsules only
+    assert dose_grid("1", "biji", "5", []) == ""
+    assert dose_grid("1", "biji", None, []) == ""
+
+
+@pytest.mark.parametrize("lang", [Language.CHINESE, Language.TAMIL, Language.MALAY])
+def test_real_labels_get_dose_grid_only_for_tablets(real, master, lang):
+    grids = [dict(c.lines).get("dose_grid", "") for c in build_labels(real, lang, Layout.HEARING, master)]
+    assert grids == ["", "6|||", "", "", "1|||"]
+
+
+def test_immediately_before_food_phrase(tmp_path):
+    from labelkita.phrases import MASTER_PATH
+    t = PhraseTable.load(MASTER_PATH, None)
+    for key in ("serta merta sebelum makan", "Sila ambil ubat SERTA MERTA SEBELUM makan"):
+        assert t.lookup("phrase", key).pictograms == ["immediately_before_food"]

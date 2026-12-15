@@ -197,10 +197,29 @@ def test_pictogram_captions_sit_under_their_pictogram(qapp, table, lang, layout)
         c = build_labels([insulin], lang, layout, table)[-1]
         placed = layout_label(c, size)
         caps = {p.name: p for p in placed.pictograms if p.caption}
-        assert set(caps) == {"before_food", "refrigerate"}
+        assert set(caps) == {"before_food_30min", "refrigerate"}
         for p in caps.values():
             assert abs(p.caption_rect.top() - p.rect.bottom()) < 1e-6
             assert p.caption_rect.bottom() <= size.height
             text_right = max(t.rect.right() for t in placed.texts)
             assert p.caption_rect.left() >= text_right - 0.6
         assert "30" in text_of(render_pdf_bytes([placed], size)).split("Penfill", 1)[1]  # Tamil glyphs don't extract cleanly
+
+
+@pytest.mark.parametrize("layout", list(Layout))
+@pytest.mark.parametrize("lang", [Language.CHINESE, Language.TAMIL, Language.MALAY])
+def test_real_labels_fit_with_dose_grid(qapp, table, lang, layout):
+    real = read_phis_pdf(FIX / "phis-real-anon-5-meds.pdf")
+    for size in [LabelSize.STANDARD_90x60]:  # 80x60 Tamil already fails without the grid (known)
+        for c in build_labels(real, lang, layout, table):
+            placed = layout_label(c, size)
+            for t in placed.texts:
+                assert t.rect.bottom() <= size.height and t.rect.right() <= size.width
+
+
+def test_caption_too_long_to_read_is_left_off(qapp, table):
+    insulin = read_phis_pdf(FIX / "phis-real-anon-5-meds.pdf")[0]
+    c = build_labels([insulin], Language.CHINESE, Layout.STANDARD, table)[0]
+    c = replace(c, captions={**c.captions, "before_food_30min": "a very long caption that cannot be read"})
+    caps = {p.name: p.caption for p in layout_label(c, LabelSize.STANDARD_90x60).pictograms}
+    assert caps["before_food_30min"] == "" and caps["refrigerate"] == "2-8°C"

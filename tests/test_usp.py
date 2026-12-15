@@ -83,7 +83,7 @@ def test_usp_mode_swaps_pictograms_and_never_mixes(home, tmp_path, real):
     master = PhraseTable.load(MASTER_PATH, None)
     [ours] = build_labels([real[0]], Language.CHINESE, Layout.STANDARD, master)
     [c] = build_labels([real[0]], Language.CHINESE, Layout.STANDARD, master, "usp")
-    assert ours.pictograms == ["inject_under_skin", "before_food", "refrigerate"]
+    assert ours.pictograms == ["inject_under_skin", "before_food_30min", "refrigerate"]
     assert c.pictograms == ["usp:61", "usp:20"]  # no USP "before food": left off, not filled with ours
     assert c.captions == {"usp:20": "2-8°C"}
     # the 30-minutes-before-food instruction lost its pictogram, so it is printed in Chinese words
@@ -179,3 +179,15 @@ def test_our_set_still_prints_no_words_for_injection_timing(home, tmp_path, real
     usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs()))
     [c] = build_labels([real[0]], Language.CHINESE, Layout.STANDARD, PhraseTable.load(MASTER_PATH, None))
     assert "notes" not in dict(c.lines)
+
+
+def test_usp_labels_have_no_dose_grid(home, tmp_path):
+    from labelkita.dose_grid import ROLE
+    usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs()))
+    labels = read_phis_pdf(FIX / "sample-3-meds.pdf")
+    t = PhraseTable.load(FIX / "phrases-test.csv", None)
+    ours = build_labels(labels, Language.CHINESE, Layout.HEARING, t)
+    assert any(r == ROLE for c in ours for r, _ in c.lines)  # our set shows the grid
+    for c in build_labels(labels, Language.CHINESE, Layout.HEARING, t, "usp"):
+        assert ROLE not in {r for r, _ in c.lines}
+        assert all(p.startswith("usp:") for p in c.pictograms)
