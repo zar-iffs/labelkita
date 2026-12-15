@@ -26,12 +26,12 @@ def text(c):
 def test_chinese_standard_label_carries_exact_numbers(labels, t):
     [c] = build_labels([labels[0]], Language.CHINESE, Layout.STANDARD, t)
     assert ("dose", "服用：每次1粒，每天2次") in c.lines and ("instruction", "饭后服用") in c.lines
-    assert ("quantity_date", "01/12/26-30/12/26 [30 hari]   60 biji   RM12.00   02/12/2026 09:30 AM") in c.lines
+    assert ("quantity_date", "60 biji   02/12/2026") in c.lines  # no supply period, price or time
     assert ("instruction_ms", "Ambil 1 biji 2 Kali Sehari · Sila ambil ubat SELEPAS makan") in c.lines
     assert ("drug", "Metformin 500mg Tab") in c.lines
     assert ("indication", "治疗：糖尿病") in c.lines
     assert ("patient", "ALI BIN CONTOH") in c.lines
-    assert ("ic_rn", "KKE00000000000001 Klinik Pesakit Luar   00XXXXXX0001") in c.lines
+    assert ("ic_rn", "00XXXXXX0001") in c.lines  # no MRN, no department
 
 
 def test_pictograms_follow_table(labels, t):
@@ -110,9 +110,18 @@ def test_tamil_hearing_shows_pictograms_and_short_text(labels, t):
     assert c.pictograms == ["after_food"]
 
 
-def test_warning_keeps_malay_alongside_translation(labels, t):
-    [c] = build_labels([labels[0]], Language.CHINESE, Layout.STANDARD, t)
-    assert ("warning", "管制药物，请放在儿童接触不到的地方 · UBAT TERKAWAL JAUHI DARIPADA KANAK-KANAK") in c.lines
+@pytest.mark.parametrize("lang", [Language.CHINESE, Language.TAMIL, Language.MALAY])
+def test_warning_is_malay_only(labels, t, lang):
+    [c] = build_labels([labels[0]], lang, Layout.STANDARD, t)
+    assert ("warning", "UBAT TERKAWAL JAUHI DARIPADA KANAK-KANAK") in c.lines
+
+
+@pytest.mark.parametrize("layout", list(Layout))
+@pytest.mark.parametrize("lang", [Language.CHINESE, Language.TAMIL, Language.MALAY])
+def test_mrn_department_period_price_and_time_left_off(labels, t, layout, lang):
+    text = " ".join(x for c in build_labels([labels[0]], lang, layout, t) for _, x in c.lines)
+    for gone in ("KKE00000000000001", "Klinik Pesakit Luar", "[30 hari]", "01/12/26-30/12/26", "RM12.00", "09:30"):
+        assert gone not in text
 
 
 def _table_with(tmp_path, old, new):
@@ -177,11 +186,21 @@ def test_real_labels_translate_with_shipped_phrase_list(real, master, lang, layo
 def test_real_insulin_label_in_chinese(real, master):
     [c] = build_labels([real[0]], Language.CHINESE, Layout.STANDARD, master)
     assert ("dose", "注射：每次1单位，每天2次") in c.lines
-    assert ("instruction", "皮下（皮肤下面）") in c.lines
-    assert ("notes", "饭前30分钟注射，存放在冰箱冷藏格（2-8 C），不可冷冻") in c.lines
-    assert c.pictograms == ["inject_under_skin", "before_food"]
-    ms = dict(c.lines)["instruction_ms"]
-    assert "Suntik 1 unit 2 kali sehari" in ms and "Jangan Dibekukan." in ms
+    # under the skin / 30 min before food / fridge / don't freeze: pictograms, no words
+    assert {r for r, _ in c.lines}.isdisjoint({"instruction", "notes"})
+    assert c.pictograms == ["inject_under_skin", "before_food_30min", "refrigerate"]
+    assert c.captions == {"before_food_30min": "30分钟", "refrigerate": "2-8°C"}
+    ms = dict(c.lines)["instruction_ms"]  # the Malay original keeps everything for checking
+    for part in ("Suntik 1 unit 2 kali sehari", "Dibawah Kulit", "Suntik 30 minit SEBELUM makan",
+                 "Simpan dalam petisejuk (2-8 C)", "Jangan Dibekukan."):
+        assert part in ms
+
+
+def test_real_insulin_label_in_malay_keeps_all_wording(real, master):
+    [c] = build_labels([real[0]], Language.MALAY, Layout.HEARING, master)
+    assert ("instruction", "Dibawah Kulit") in c.lines
+    assert ("notes", "Suntik 30 minit SEBELUM makan. Simpan dalam petisejuk (2-8 C). Jangan Dibekukan.") in c.lines
+    assert c.captions == {"before_food_30min": "30 minit", "refrigerate": "2-8°C"}
 
 
 def test_real_label_without_indication_has_no_indication_line(real, master):
@@ -199,5 +218,33 @@ def test_real_as_needed_suppository_is_not_told_to_swallow(real, master):
 
 def test_real_low_vision_second_label_is_only_how_to_take(real, master):
     a, b = build_labels([real[0]], Language.TAMIL, Layout.LOW_VISION, master)
-    assert {r for r, _ in b.lines} == {"patient", "drug", "dose", "instruction", "notes"}
+    assert {r for r, _ in b.lines} == {"patient", "drug", "dose"}
+    assert b.captions == {"before_food_30min": "30 நிமிடம்", "refrigerate": "2-8°C"}
     assert {"instruction_ms", "quantity_date", "warning", "indication"} <= {r for r, _ in a.lines}
+
+
+def test_dose_grid_default_rule_and_named_times():
+    from labelkita.dose_grid import dose_grid
+    assert dose_grid("1", "biji", "1", []) == "1|||"
+    assert dose_grid("2", "biji", "2", []) == "2|||2"
+    assert dose_grid("1", "kapsul", "3", []) == "1|1||1"
+    assert dose_grid("1", "biji", "4", []) == "1|1|1|1"
+    assert dose_grid("1", "biji", "1", ["night"]) == "|||1"           # PhIS named the time
+    assert dose_grid("1", "biji", "2", ["night"]) == ""               # names don't match: no guess
+    assert dose_grid("1", "biji", "2", ["as_needed"]) == ""
+    assert dose_grid("1", "supp", "2", []) == ""                      # tablets and capsules only
+    assert dose_grid("1", "biji", "5", []) == ""
+    assert dose_grid("1", "biji", None, []) == ""
+
+
+@pytest.mark.parametrize("lang", [Language.CHINESE, Language.TAMIL, Language.MALAY])
+def test_real_labels_get_dose_grid_only_for_tablets(real, master, lang):
+    grids = [dict(c.lines).get("dose_grid", "") for c in build_labels(real, lang, Layout.HEARING, master)]
+    assert grids == ["", "6|||", "", "", "1|||"]
+
+
+def test_immediately_before_food_phrase(tmp_path):
+    from labelkita.phrases import MASTER_PATH
+    t = PhraseTable.load(MASTER_PATH, None)
+    for key in ("serta merta sebelum makan", "Sila ambil ubat SERTA MERTA SEBELUM makan"):
+        assert t.lookup("phrase", key).pictograms == ["immediately_before_food"]

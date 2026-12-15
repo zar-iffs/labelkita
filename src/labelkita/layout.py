@@ -7,13 +7,14 @@ refused (DoesNotFit) rather than clipped.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QFont, QFontDatabase, QFontMetricsF, QGuiApplication, QImage
 
+from .dose_grid import ASPECT as GRID_ASPECT, ROLE as GRID_ROLE
 from .model import LabelContent, Layout
 
 FONT_DIR = Path(__file__).parent / "fonts"
@@ -77,10 +78,16 @@ STYLES: dict[Layout, dict[str, Style]] = {
                         "notes": Style(12, 7, bold=True),
                         "indication": Style(14, 12, bold=True), "warning": Style(7, 5, bold=True, center=True)},
 }
+# The dose grid is a drawing: for it, pt and min_pt are its height in millimetres.
+STYLES[Layout.STANDARD][GRID_ROLE] = Style(10, 7)
+STYLES[Layout.HEARING][GRID_ROLE] = Style(13, 8)
+STYLES[Layout.LOW_VISION][GRID_ROLE] = Style(18, 10)
 # Low vision label 2 is about how to take the medicine; the drug name is already big on label 1.
 LOW_VISION_SECOND = {**STYLES[Layout.LOW_VISION], "drug": Style(9, 7, bold=True)}
 PICTO_MM = {Layout.STANDARD: 11.0, Layout.HEARING: 15.0, Layout.LOW_VISION: 15.0}
 PICTO_MIN_MM = 6.0
+CAPTION_PT = {Layout.STANDARD: 7.0, Layout.HEARING: 8.0, Layout.LOW_VISION: 10.0}
+CAPTION_MIN_PT = 5.5  # below this a caption is left off rather than printed hard to read
 
 
 @dataclass(frozen=True)
@@ -97,6 +104,9 @@ class PlacedText:
 class PlacedPictogram:
     name: str
     rect: QRectF
+    caption: str = ""                       # small text under the pictogram, e.g. "30 min"
+    caption_rect: QRectF | None = None
+    caption_pt: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -181,7 +191,70 @@ def _with_breaks(role: str, text: str, pt: float, bold: bool, width_mm: float) -
     return text.replace("，", "，\n").replace(", ", ",\n")
 
 
+def _caption_fit(text: str, layout: Layout, width_mm: float) -> tuple[float, float] | None:
+    """Largest caption size (pt) that fits on one line under a pictogram, and its height in mm;
+    None if even the smallest readable size doesn't fit (the caption is then left off)."""
+    pt = CAPTION_PT[layout]
+    while pt > CAPTION_MIN_PT and _width_mm(text, pt, True) > width_mm:
+        pt -= STEP
+    if _width_mm(text, pt, True) > width_mm:
+        return None
+    fm = QFontMetricsF(make_font(pt, True), _device())
+    return pt, fm.height() / (MEASURE_DPI / 25.4)
+
+
+def _place_pictograms(c: LabelContent, size: LabelSize, avail_h: float) -> tuple[list[PlacedPictogram], float]:
+    """Pictograms go in columns down the right edge; a captioned one has its caption just under it.
+    Returns the placed pictograms and the width they take from the text."""
+    names = c.pictograms
+    n = len(names)
+    caps = [c.captions.get(name, "") for name in names]
+    fits = [_caption_fit(cap, c.layout, PICTO_MM[c.layout]) if cap else None for cap in caps]
+    extra = sum(f[1] for f in fits if f)
+    s = min(PICTO_MM[c.layout], (avail_h - extra - PICTO_GAP * (n - 1)) / n)
+    s = max(s, PICTO_MIN_MM)
+    caps = [cap if cap and _caption_fit(cap, c.layout, s) else "" for cap in caps]
+    # fill columns top to bottom
+    columns: list[list[int]] = [[]]
+    y = 0.0
+    for i, name in enumerate(names):
+        h = s + (_caption_fit(caps[i], c.layout, s)[1] if caps[i] else 0.0)
+        if columns[-1] and y + h > avail_h + 1e-6:
+            columns.append([])
+            y = 0.0
+        columns[-1].append(i)
+        y += h + PICTO_GAP
+    cols = len(columns)
+    x0 = size.width - MARGIN - cols * (s + PICTO_GAP) + PICTO_GAP
+    out: list[PlacedPictogram] = []
+    for col, idx in enumerate(columns):
+        y = MARGIN
+        x = x0 + col * (s + PICTO_GAP)
+        for i in idx:
+            rect = QRectF(x, y, s, s)
+            y += s
+            if caps[i]:
+                pt, h = _caption_fit(caps[i], c.layout, s)  # type: ignore[misc]
+                out.append(PlacedPictogram(names[i], rect, caps[i], QRectF(x - PICTO_GAP / 2, y, s + PICTO_GAP, h), pt))
+                y += h
+            else:
+                out.append(PlacedPictogram(names[i], rect))
+            y += PICTO_GAP
+    return out, cols * (s + PICTO_GAP)
+
+
 def layout_label(c: LabelContent, size: LabelSize) -> PlacedLabel:
+    """The dose grid only repeats the dose line, so if the label is too full it is left off
+    rather than refusing the label."""
+    try:
+        return _layout(c, size)
+    except DoesNotFit:
+        if not any(r == GRID_ROLE for r, _ in c.lines):
+            raise
+        return _layout(replace(c, lines=[(r, t) for r, t in c.lines if r != GRID_ROLE]), size)
+
+
+def _layout(c: LabelContent, size: LabelSize) -> PlacedLabel:
     ensure_fonts()
     roles = {r for r, _ in c.lines}
     styles = LOW_VISION_SECOND if c.layout is Layout.LOW_VISION and "dose" in roles else STYLES[c.layout]
@@ -191,25 +264,18 @@ def layout_label(c: LabelContent, size: LabelSize) -> PlacedLabel:
     pics: list[PlacedPictogram] = []
     text_w = size.width - 2 * MARGIN
     if c.pictograms:
-        n = len(c.pictograms)
-        s = min(PICTO_MM[c.layout], (avail_h - PICTO_GAP * (n - 1)) / n)
-        s = max(s, PICTO_MIN_MM)
-        per_col = max(1, int((avail_h + PICTO_GAP) // (s + PICTO_GAP)))
-        cols = -(-n // per_col)
-        text_w -= cols * (s + PICTO_GAP)
-        x0 = size.width - MARGIN - cols * (s + PICTO_GAP) + PICTO_GAP
-        for i, name in enumerate(c.pictograms):
-            col, row = divmod(i, per_col)
-            pics.append(PlacedPictogram(name, QRectF(x0 + col * (s + PICTO_GAP), MARGIN + row * (s + PICTO_GAP), s, s)))
+        pics, used_w = _place_pictograms(c, size, avail_h)
+        text_w -= used_w
 
     text_w *= 0.98  # small safety margin; text is drawn in exactly the width it was measured in
     pts = [styles[r].pt for r, _ in lines]
 
     def shown():
-        return [_with_breaks(r, t, pt, styles[r].bold, text_w) for (r, t), pt in zip(lines, pts)]
+        return [t if r == GRID_ROLE else _with_breaks(r, t, pt, styles[r].bold, text_w) for (r, t), pt in zip(lines, pts)]
 
     def heights():
-        return [_height_mm(t, pt, styles[r].bold, text_w) for (r, _), t, pt in zip(lines, shown(), pts)]
+        return [min(pt, text_w / GRID_ASPECT) if r == GRID_ROLE else _height_mm(t, pt, styles[r].bold, text_w)
+                for (r, _), t, pt in zip(lines, shown(), pts)]
 
     hs = heights()
     while sum(hs) + GAP * (len(lines) - 1) > avail_h:

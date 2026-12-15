@@ -78,6 +78,7 @@ class LabelContent:
     unverified: bool
     language: Language
     layout: Layout
+    captions: dict[str, str] = field(default_factory=dict)  # pictogram name -> small text under it
 
 
 class ReadError(Exception):

@@ -2,16 +2,28 @@
 
 Never guesses: any slot without an entry (or with an empty translation) for the
 chosen language is collected, and UnknownPhrases lists all of them at once.
-Numbers (dose, times per day, quantity, dates, price) are copied from PhIS verbatim.
+Numbers (dose, times per day, quantity, dates) are copied from PhIS verbatim.
+
+A translation of "-" means "print no words for this in the selected language": the
+pictograms (and their captions) carry it instead, and the small Malay original line
+still shows the PhIS wording so staff can check. Pictograms may carry a caption, written
+"name[caption key]" in the table, e.g. "before_food[30 min]"; the caption is looked up
+as kind "caption" in the selected language.
+
+Left off every new label to make room: the reference number (MRN), the department,
+the supply period, the price and the print time. The warning line stays in Malay only.
 """
 from __future__ import annotations
 
 import re
 
+from .dose_grid import ROLE as GRID_ROLE, TIMES, dose_grid
 from .instruction import parse_instruction
 from .model import Language, LabelContent, Layout, PhisLabel, PhraseEntry, UnknownPhrases
 from .phrases import PhraseTable
 
+OMIT = "-"
+_PICTO = re.compile(r"^(?P<name>[^\[\]]+?)\s*(?:\[(?P<caption>[^\[\]]*)\])?$")
 _SEP = {Language.CHINESE: "，"}
 _COLON = {Language.CHINESE: "："}
 # Malay wording used when the table has no plain_ms template (Malay is the source, so this is not a guess).
@@ -27,6 +39,9 @@ class _Collector:
     def get(self, kind: str, key: str, fallback: str | None = None) -> str:
         e = self.table.resolve(kind, key, self.lang)
         text = e.text_for(self.lang) if e else ""
+        if e and text.strip() == OMIT:
+            self.used.append(e)  # no words in this language; its pictograms say it
+            return ""
         if e and text:
             self.used.append(e)
             return text
@@ -39,13 +54,23 @@ class _Collector:
             return ""
         return fallback if fallback is not None else key
 
-    def pictograms(self) -> list[str]:
+    def pictograms(self) -> tuple[list[str], dict[str, str]]:
+        """Pictogram names in order of use, and the caption to print under each one that has one."""
         out: list[str] = []
-        for e in self.used:
-            for p in e.pictograms:
-                if p not in out:
-                    out.append(p)
-        return out
+        captions: dict[str, str] = {}
+        for e in list(self.used):
+            for token in e.pictograms:
+                m = _PICTO.match(token.strip())
+                if not m:
+                    continue
+                name, cap = m["name"].strip(), (m["caption"] or "").strip()
+                if name not in out:
+                    out.append(name)
+                if cap and name not in captions:
+                    text = self.get("caption", cap, cap)
+                    if text:
+                        captions[name] = text
+        return out, captions
 
 
 def sentences(text: str) -> list[str]:
@@ -113,32 +138,37 @@ def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
             ind = c.get("indication", label.indication)
             tpl = c.get("template", "indication")
             indication = tpl.format(x=ind) if tpl and ind else ""
-        w = c.get("warning", label.warning)
-        warning = f"{w} · {label.warning}"
-    missing.extend(m for m in c.missing if m not in missing)
-
+        warning = label.warning  # Malay only, as PhIS printed it
     patient = ("patient", label.patient_name)
-    ids = ("ic_rn", "   ".join(x for x in (f"{label.ref_no} {label.clinic}".strip(), label.ic_number) if x))
+    ids = ("ic_rn", label.ic_number)  # no reference number (MRN) or department
     facility = ("facility", label.facility)
     drug = ("drug", label.drug)
-    how = ([("dose", dose)] + ([("instruction", instruction)] if instruction else [])
+    pics, captions = c.pictograms()
+    slots = parse_instruction([label.dose_line])
+    grid = dose_grid(slots.dose, slots.unit, slots.times_per_day, pics)
+    if grid:  # the grid shows the times, so the separate time-of-day pictograms go
+        pics = [p for p in pics if p not in TIMES]
+    how = ([("dose", dose)] + ([(GRID_ROLE, grid)] if grid else [])
+           + ([("instruction", instruction)] if instruction else [])
            + ([("notes", notes)] if notes else []))
     originals = [] if malay else [("instruction_ms", _original(label))]
-    supply = ("quantity_date", "   ".join(x for x in (label.period, label.quantity, label.price, label.printed_at)
-                                          if x))
+    printed_date = label.printed_at.split(" ")[0] if label.printed_at else ""  # date only, no time
+    supply = ("quantity_date", "   ".join(x for x in (label.quantity, printed_date) if x))
     ind = [("indication", indication)] if indication else []
     warn = ("warning", warning)
     unverified = any(not e.verified for e in c.used)
-    pics = c.pictograms()
 
     if layout is Layout.LOW_VISION:
         # label 1: what it is (and the Malay original for checking); label 2: only how to take it
         first = [facility, patient, ids, drug, *ind, *originals, supply, warn]
         second = [patient, drug, *how]
-        return [LabelContent(first, [], unverified, lang, layout),
-                LabelContent(second, pics, unverified, lang, layout)]
-    lines = [facility, patient, ids, drug, *how, *originals, *ind, supply, warn]
-    return [LabelContent(lines, pics, unverified, lang, layout)]
+        out = [LabelContent(first, [], unverified, lang, layout),
+               LabelContent(second, pics, unverified, lang, layout, captions)]
+    else:
+        lines = [facility, patient, ids, drug, *how, *originals, *ind, supply, warn]
+        out = [LabelContent(lines, pics, unverified, lang, layout, captions)]
+    missing.extend(m for m in c.missing if m not in missing)
+    return out
 
 
 def build_labels(labels: list[PhisLabel], lang: Language, layout: Layout,

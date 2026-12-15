@@ -10,6 +10,7 @@ from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QMarginsF, QRectF, QS
 from PySide6.QtGui import QColor, QImage, QPageLayout, QPageSize, QPainter, QPdfWriter
 from PySide6.QtSvg import QSvgRenderer
 
+from .dose_grid import ASPECT as GRID_ASPECT, ROLE as GRID_ROLE, grid_svg
 from .layout import MEASURE_DPI, LabelSize, PlacedLabel, PlacedText, ensure_fonts, make_font, text_flags
 
 PICTOGRAM_DIR = Path(__file__).parent / "data" / "pictograms"
@@ -43,12 +44,20 @@ def _paint(p: QPainter, label: PlacedLabel, dpi: float) -> None:
     p.scale(dpi / MEASURE_DPI, dpi / MEASURE_DPI)  # draw on the 600 dpi grid the layout measured on
     p.setPen(QColor("black"))
     for t in label.texts:
+        if t.role == GRID_ROLE:
+            r = t.rect
+            QSvgRenderer(grid_svg(t.text)).render(p, _grid(QRectF(r.x(), r.y(), r.height() * GRID_ASPECT, r.height())))
+            continue
         p.setFont(make_font(t.point_size, t.bold))
         p.drawText(_grid(t.rect), text_flags(t.center), t.text)
     for pic in label.pictograms:
         f = pictogram_path(pic.name)
         if f is not None:
             QSvgRenderer(str(f)).render(p, _grid(pic.rect))
+        if pic.caption and pic.caption_rect is not None:
+            p.setFont(make_font(pic.caption_pt, True))
+            p.drawText(_grid(pic.caption_rect), int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop),
+                       pic.caption)
     p.restore()
 
 
