@@ -101,7 +101,7 @@ def test_malay_keeps_phis_wording_and_never_blocks(labels, tmp_path, layout):
     lines = [x for c in out for x in c.lines]
     assert ("dose", "Ambil 1 biji 2 Kali Sehari") in lines
     assert ("instruction", "Sila ambil ubat SELEPAS makan") in lines
-    assert ("indication", "Untuk: Kencing manis") in lines
+    assert ("indication", "Kencing manis") in lines  # the tag needs no "Untuk:"
     assert "instruction_ms" not in {r for r, _ in lines}
 
 
@@ -207,7 +207,7 @@ def test_real_insulin_label_in_malay_keeps_all_wording(real, master):
 def test_real_label_without_indication_has_no_indication_line(real, master):
     [c] = build_labels([real[1]], Language.CHINESE, Layout.STANDARD, master)
     assert "indication" not in {r for r, _ in c.lines}
-    assert ("dose", "服用：每次6粒，每天1次") in c.lines
+    assert ("dose", "每次6粒，每天1次") in c.lines  # no "take:" (omit_verb Ambil)
 
 
 def test_real_as_needed_suppository_is_not_told_to_swallow(real, master):
@@ -282,7 +282,7 @@ def test_malay_for_now_prints_malay_and_marks_unverified(labels, tmp_path, layou
     table = _without_indication(tmp_path)
     out = build_labels([labels[0]], Language.CHINESE, layout, table,
                        malay_indications=frozenset({"kencing manis"}))
-    assert ("indication", "Untuk: Kencing manis") in out[0].lines
+    assert ("indication", "Kencing manis") in out[0].lines
     assert all(c.unverified for c in out)
     with pytest.raises(UnknownPhrases) as e:
         build_labels([labels[0]], Language.CHINESE, layout, table)
@@ -298,3 +298,59 @@ def test_malay_for_now_does_not_hide_other_missing_phrases(labels, tmp_path):
         build_labels([labels[0]], Language.CHINESE, Layout.STANDARD, PhraseTable.load(p, None),
                      malay_indications=frozenset({"kencing manis"}))
     assert e.value.missing == [("phrase", "Sila ambil ubat SELEPAS makan", Language.CHINESE)]
+
+
+# --- declutter (2026-12-16): leave off low-value and repeated wording ---
+
+@pytest.mark.parametrize("lang", [Language.CHINESE, Language.TAMIL, Language.MALAY])
+@pytest.mark.parametrize("layout", list(Layout))
+def test_generic_follow_directions_note_is_left_off(real, master, lang, layout):
+    out = build_labels([real[1]], lang, layout, master)
+    words = " ".join(x for c in out for _, x in c.lines)
+    assert "arahan doktor" not in words and "医生或药剂师" not in words and "மருத்துவர் அல்லது" not in words
+    assert "Jangan berhenti ambil ubat dengan tiba-tiba" in words or "不可突然停药" in words \
+        or "திடீரென மருந்தை நிறுத்த வேண்டாம்" in words  # the safety note stays
+
+
+def test_ear_drops_say_where_once(real, master):
+    [c] = build_labels([real[3]], Language.CHINESE, Layout.STANDARD, master)
+    assert dict(c.lines)["instruction"] == "左右两耳"
+    assert "Dititis" not in dict(c.lines)["instruction_ms"] and "Dalam Telinga Kanan dan Kiri" in dict(c.lines)["instruction_ms"]
+    assert c.pictograms == ["ear_drops"]
+    [m] = build_labels([real[3]], Language.MALAY, Layout.STANDARD, master)
+    assert dict(m.lines)["instruction"] == "Dalam Telinga Kanan dan Kiri"
+
+
+def test_suppository_still_says_rectal_in_words(real, master):
+    """The route prints no words in Chinese/Tamil ("-"), so the how-to-use wording is not a repeat."""
+    for lang, words in ((Language.CHINESE, "塞入肛门内"), (Language.TAMIL, "ஆசனவாயினுள் செலுத்தவும்")):
+        [c] = build_labels([real[2]], lang, Layout.STANDARD, master)
+        assert words in dict(c.lines)["instruction"]
+
+
+def test_take_is_left_off_but_other_verbs_stay(real, master):
+    lines = lambda i, lang=Language.CHINESE: dict(build_labels([real[i]], lang, Layout.STANDARD, master)[0].lines)  # noqa: E731
+    assert lines(1)["dose"] == "每次6粒，每天1次"
+    assert lines(0)["dose"].startswith("注射：") and lines(2)["dose"].startswith("塞入：") and lines(3)["dose"].startswith("滴入：")
+    assert lines(1)["instruction_ms"].startswith("Ambil 6 biji 1 Kali Sehari")  # check line: exactly as MyPhIS
+    assert lines(1, Language.MALAY)["dose"] == "6 biji 1 Kali Sehari"
+    assert lines(0, Language.MALAY)["dose"] == "Suntik 1 unit 2 kali sehari"
+
+
+def test_older_apps_downloading_this_phrase_list_keep_the_take_verb(master):
+    """Older versions don't know omit_verb: the verb entry itself must still be translated."""
+    e = master.lookup("verb", "Ambil")
+    assert e.zh and e.zh != "-" and e.ta and e.ta != "-" and e.plain_ms == "Ambil"
+
+
+def test_indication_tag_has_no_prefix(real, master):
+    for lang, words in ((Language.CHINESE, "糖尿病"), (Language.TAMIL, "நீரிழிவு நோய்")):
+        [c] = build_labels([real[0]], lang, Layout.STANDARD, master)
+        assert ("indication", words) in c.lines
+
+
+def test_check_line_keeps_every_safety_sentence(real, master):
+    ms = lambda i: dict(build_labels([real[i]], Language.TAMIL, Layout.STANDARD, master)[0].lines)["instruction_ms"]  # noqa: E731
+    assert "Simpan dalam petisejuk (2-8 C). Jangan Dibekukan." in ms(0)
+    assert "Jangan guna lebih dari 7 hari." in ms(2) and ".." not in ms(2)
+    assert "Lupuskan ubat 1 bulan selepas dibuka. Tarikh Luput:" in ms(3)

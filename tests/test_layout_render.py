@@ -179,7 +179,7 @@ def test_drawn_text_needs_no_more_room_than_measured(qapp, labels, table, dpi, l
 def test_long_dose_line_breaks_at_the_comma_not_inside_a_number(qapp, labels, table):
     c = content(labels, table, Language.CHINESE, Layout.LOW_VISION)[1]
     dose = [t for t in layout_label(c, LabelSize.STANDARD_90x60).texts if t.role == "dose"][0]
-    assert dose.text.replace("\n", "") == "服用：每次1粒，每天2次"
+    assert dose.text.replace("\n", "") == "每次1粒，每天2次"
     assert all(not part[-1].isdigit() for part in dose.text.split("\n")[:-1])  # never "2" then "次"
 
 
@@ -236,8 +236,8 @@ def test_low_vision_notes_move_to_label_one_only_when_label_two_is_full(qapp, ta
 @pytest.mark.parametrize("layout", list(Layout))
 @pytest.mark.parametrize("lang", [Language.CHINESE, Language.TAMIL])
 def test_bigger_pictograms_never_make_words_smaller(qapp, table, lang, layout):
-    """Pictograms only grow into room the words don't need: every line keeps the size it has
-    with floor-size pictograms."""
+    """Pictograms only grow into room the words don't need: every key line keeps the size it has
+    with floor-size pictograms (the small print may shrink to its own minimum)."""
     from labelkita import layout as L
     real = read_phis_pdf(FIX / "phis-real-anon-5-meds.pdf")
     for size in LabelSize:
@@ -251,7 +251,8 @@ def test_bigger_pictograms_never_make_words_smaller(qapp, table, lang, layout):
                 continue  # too full alone (notes move to label 1, or the grid is dropped): other tests
             if len(placed.texts) != len(base.texts):
                 continue  # the grid was dropped from one of them
-            assert all(a.point_size >= b.point_size - 1e-9 for a, b in zip(placed.texts, base.texts))
+            assert all(a.point_size >= b.point_size - 1e-9 for a, b in zip(placed.texts, base.texts)
+                       if a.role in L.KEY_ROLES)
             assert all(p.rect.width() <= L.PICTO_MM[layout] + 1e-6 for p in placed.pictograms)
 
 
@@ -400,3 +401,22 @@ def test_very_long_indication_prints_wherever_v015_printed(qapp, tmp_path, lang,
             continue
         placed = layout_labels(contents, size)
         assert "indication" in {t.role for t in placed[0].texts}
+
+
+def test_room_left_over_goes_to_the_dose_line(qapp, table):
+    """Declutter: where a label has room to spare, its dose line grows past its usual size (never
+    past GROW_PT), and the text still fits its rect on any printer."""
+    from labelkita import layout as L
+    from labelkita.render import needed_height_mm
+    real = read_phis_pdf(FIX / "phis-real-anon-5-meds.pdf")
+    grew = 0
+    for lang in (Language.CHINESE, Language.TAMIL):
+        for layout in Layout:
+            for size in LabelSize:
+                for placed in layout_labels(build_labels(real, lang, layout, table), size):
+                    for t in placed.texts:
+                        assert needed_height_mm(t, 203) <= t.rect.height() + 0.01, (t.role, t.text)
+                        if t.role == "dose":
+                            assert t.point_size <= L.GROW_PT[layout]["dose"]
+                            grew += t.point_size > L.STYLES[layout]["dose"].pt
+    assert grew >= 10

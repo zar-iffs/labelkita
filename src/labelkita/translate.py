@@ -17,6 +17,14 @@ kind "usp_words" entry in the selected language, else its plain Malay wording.
 
 Left off every new label to make room: the reference number (MRN), the department,
 the supply period, the price and the print time. The warning line stays in Malay only.
+
+Kept short so what matters stands out (2026-12-16):
+- a MyPhIS sentence with a kind "omit" entry in the table (e.g. the generic "take as your doctor
+  or pharmacist says") is left off every label and the Malay check line;
+- an instruction that shows the same pictograms as an earlier one that already printed words
+  (e.g. "Dititis dalam telinga" after "Dalam Telinga Kanan dan Kiri") prints no words of its own;
+- a verb with a kind "omit_verb" entry (e.g. "Ambil", take) is left off the dose line;
+- the indication tag prints just what it's for; the frame shows what it is.
 """
 from __future__ import annotations
 
@@ -34,7 +42,50 @@ _SEP = {Language.CHINESE: "，"}
 _COLON = {Language.CHINESE: "："}
 # Malay wording used when the table has no plain_ms template (Malay is the source, so this is not a guess).
 _MALAY_TEMPLATES = {"dose_line": "{dose} {unit}, {tpd} kali sehari", "dose_line_no_freq": "{dose} {unit}"}
-MALAY_INDICATION = "Untuk: {x}"  # the indication in MyPhIS's own Malay words
+MALAY_INDICATION = "Untuk: {x}"  # the indication in MyPhIS's own Malay words, in the check line
+OMIT_KIND = "omit"  # a MyPhIS sentence that is left off every label
+
+
+def omitted(table: PhraseTable, text: str) -> bool:
+    """True if this MyPhIS sentence is on the table's list of low-value wording to leave off."""
+    return bool(text) and table.lookup(OMIT_KIND, text.rstrip(". ")) is not None
+
+
+def omitted_verb(table: PhraseTable, verb: str) -> bool:
+    """True if this dose-line verb (e.g. "Ambil", take) is left off the dose line: kind "omit_verb".
+    (A separate kind, so older app versions that download this phrase list keep the verb.)"""
+    return bool(verb) and table.lookup("omit_verb", verb) is not None
+
+
+def _picto_names(e: PhraseEntry | None) -> frozenset[str]:
+    if e is None:
+        return frozenset()
+    return frozenset(m["name"].strip() for m in (_PICTO.match(t.strip()) for t in e.pictograms) if m)
+
+
+def _instruction_items(label: PhisLabel, table: PhraseTable) -> list[tuple[str, str]]:
+    """(kind, MyPhIS words) of each instruction besides the dose, in order, without omitted ones."""
+    s = parse_instruction([label.dose_line])
+    items = [("phrase", p) for p in s.phrases]
+    if label.route:
+        items.append(("route", label.route))
+    if label.how_to_use:
+        items.append(("phrase", label.how_to_use))
+    return [(k, x) for k, x in items if not omitted(table, x)]
+
+
+def _dedupe(items: list[tuple[str, str]], words: list[str], table: PhraseTable) -> list[bool]:
+    """Which items print words: one that shows the same pictograms as an earlier item that
+    printed words says nothing new (the patient sees one picture and one wording)."""
+    keep, said = [], []
+    for (kind, key), w in zip(items, words):
+        pics = _picto_names(table.lookup(kind, key))
+        dup = bool(w) and (w in [x for x, k in zip(words, keep) if k]
+                           or (pics and any(pics <= p for p in said)))
+        keep.append(bool(w) and not dup)
+        if w and not dup and pics:
+            said.append(pics)
+    return keep
 
 
 class _Collector:
@@ -120,7 +171,7 @@ def _instruction(label: PhisLabel, c: _Collector) -> tuple[str, list[str]]:
     sep = _SEP.get(c.lang, ", ")
     dose = ""
     if s.dose:
-        verb = c.get("verb", s.verb)
+        verb = "" if omitted_verb(c.table, s.verb) else c.get("verb", s.verb)
         unit = c.get("unit", s.unit)
         if s.times_per_day:
             tpl = c.get("template", "dose_line", _MALAY_TEMPLATES["dose_line"])
@@ -128,22 +179,43 @@ def _instruction(label: PhisLabel, c: _Collector) -> tuple[str, list[str]]:
         else:
             tpl = c.get("template", "dose_line_no_freq", _MALAY_TEMPLATES["dose_line_no_freq"])
             body = tpl.format(dose=s.dose, unit=unit) if tpl else ""
-        dose = f"{verb}{_COLON.get(c.lang, ': ')}{body}" if verb and body else ""
-    extra = [c.get("phrase", p) for p in s.phrases]
-    if label.route:
-        extra.append(c.get("route", label.route))
-    if label.how_to_use:
-        extra.append(c.get("phrase", label.how_to_use))
-    extra = [e for e in extra if e]
+        if body and omitted_verb(c.table, s.verb):  # e.g. "Ambil" (take): the numbers say it
+            dose = body
+        else:
+            dose = f"{verb}{_COLON.get(c.lang, ': ')}{body}" if verb and body else ""
+    items = _instruction_items(label, c.table)
+    words = [c.get(kind, key) for kind, key in items]
+    extra = [w for w, k in zip(words, _dedupe(items, words, c.table)) if k]
     if not s.dose:  # no recognised dose: the whole wording goes in the prominent line
         return sep.join(extra), []
     return dose, extra
 
 
-def _original(label: PhisLabel) -> str:
-    """The Malay wording as MyPhIS printed it, in small type so the pharmacist can check the translation."""
+def _malay_instruction(label: PhisLabel, table: PhraseTable) -> str:
+    """Route and how-to-use as MyPhIS wrote them, without omitted or repeated wording."""
+    items = [(k, x) for k, x in _instruction_items(label, table) if x in (label.route, label.how_to_use)]
+    words = [x for _, x in items]
+    return " · ".join(w for w, k in zip(words, _dedupe(items, words, table)) if k)
+
+
+def _malay_notes(label: PhisLabel, table: PhraseTable) -> str:
+    return " ".join(n if n.endswith(":") else n + "." for n in sentences(label.notes) if not omitted(table, n))
+
+
+def _original(label: PhisLabel, table: PhraseTable) -> str:
+    """The Malay wording as MyPhIS printed it (less omitted or repeated wording), in small type so
+    the pharmacist can check the translation. The dose line is always exactly as MyPhIS printed it."""
     ind = MALAY_INDICATION.format(x=label.indication) if label.indication else ""
-    return " · ".join(x for x in (label.dose_line, label.route, label.how_to_use, label.notes, ind) if x)
+    parts = (label.dose_line, _malay_instruction(label, table), _malay_notes(label, table), ind)
+    return " · ".join(x for x in parts if x)
+
+
+def _malay_dose(label: PhisLabel, table: PhraseTable) -> str:
+    """MyPhIS's dose line; without its verb when the table says to leave that verb off."""
+    s = parse_instruction([label.dose_line])
+    if s.dose and omitted_verb(table, s.verb):
+        return " ".join(label.dose_line.split())[len(s.verb):].strip()
+    return label.dose_line
 
 
 def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
@@ -157,22 +229,24 @@ def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
     if malay:  # Malay is the source: print it as MyPhIS wrote it, but still pick up pictograms
         _instruction(label, c)
         for n in sentences(label.notes):
-            c.get("phrase", n)
-        dose = label.dose_line
-        instruction = " · ".join(x for x in (label.route, label.how_to_use) if x)
-        notes = label.notes
-        indication = MALAY_INDICATION.format(x=label.indication) if label.indication else ""
+            if not omitted(table, n):
+                c.get("phrase", n)
+        dose = _malay_dose(label, table)
+        instruction = _malay_instruction(label, table)
+        notes = _malay_notes(label, table)
+        indication = label.indication
         warning = label.warning
     else:
         dose, extra = _instruction(label, c)
         instruction = sep.join(extra)
-        notes = sep.join(x for x in (c.get("phrase", n) for n in sentences(label.notes)) if x)
+        notes = sep.join(x for x in (c.get("phrase", n) for n in sentences(label.notes)
+                                     if not omitted(table, n)) if x)
         indication = ""
         if label.indication and norm(label.indication) in malay_indications:
             e = table.resolve("indication", label.indication, lang)
             malay_for_now = not (e and e.text_for(lang).strip())
         if malay_for_now:  # no translation yet: the pharmacist chose to print MyPhIS's Malay words
-            indication = MALAY_INDICATION.format(x=label.indication)
+            indication = label.indication
         elif label.indication:
             ind = c.get("indication", label.indication)
             tpl = c.get("template", "indication")
@@ -191,7 +265,7 @@ def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
     how = ([("dose", dose)] + ([(GRID_ROLE, grid)] if grid else [])
            + ([("instruction", instruction)] if instruction else [])
            + ([("notes", notes)] if notes else []))
-    originals = [] if malay else [("instruction_ms", _original(label))]
+    originals = [] if malay else [("instruction_ms", _original(label, table))]
     printed_date = label.printed_at.split(" ")[0] if label.printed_at else ""  # date only, no time
     supply = ("quantity_date", "   ".join(x for x in (label.quantity, printed_date) if x))
     ind = [("indication", indication)] if indication else []
@@ -216,7 +290,7 @@ def build_labels(labels: list[PhisLabel], lang: Language, layout: Layout,
                  malay_indications: frozenset[str] = frozenset()) -> list[LabelContent]:
     """pictogram_set: "ours" (LabelKita's own) or "usp" (the imported USP set).
     malay_indications: MyPhIS indications (normalised) that have no translation yet and that the
-    pharmacist chose to print in Malay for now ("Untuk: ..."); such labels are marked unverified."""
+    pharmacist chose to print in Malay for now (MyPhIS's own words in the tag); such labels are marked unverified."""
     use_usp = pictogram_set == "usp"
     missing: list = []
     out: list[LabelContent] = []

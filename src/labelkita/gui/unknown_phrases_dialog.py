@@ -79,7 +79,7 @@ class UnknownPhrasesDialog(QDialog):
         self.buttons.rejected.connect(self.reject)
         # an indication without a translation can still print, in MyPhIS's Malay words, this time only
         self.malay_button = self.buttons.addButton("Print Malay for now", QDialogButtonBox.ButtonRole.ActionRole)
-        self.malay_button.setToolTip("Prints what the medicine is for in Malay (\"Untuk: ...\") on this "
+        self.malay_button.setToolTip("Prints what the medicine is for in Malay (MyPhIS's own words) on this "
                                      "PDF's labels. The label is marked 'not yet verified'.")
         self.malay_button.clicked.connect(self._print_malay)
         self.malay_button.setVisible(bool(self.indications()))

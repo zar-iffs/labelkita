@@ -618,7 +618,7 @@ def test_print_malay_for_now_covers_missing_indication(win, make_pdf):
     d.malay_button.click()
     assert win.preview_count() == 1 and win.print_button.isEnabled()
     assert win.unverified_banner.text() and any(p.unverified for p in win._placed)
-    assert ("indication", "Untuk: Sakit gigi") in [(t.role, t.text) for t in win._placed[0].texts]
+    assert ("indication", "Sakit gigi") in [(t.role, t.text) for t in win._placed[0].texts]
     assert "Malay" in win.message.text()
 
 

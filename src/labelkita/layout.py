@@ -105,6 +105,15 @@ PICTO_FLOOR_MM = {Layout.STANDARD: 11.0, Layout.HEARING: 15.0, Layout.LOW_VISION
 PICTO_STEP_MM = 1.0
 PICTO_MIN_MM = 6.0
 CAPTION_PT = {Layout.STANDARD: 7.0, Layout.HEARING: 8.0, Layout.LOW_VISION: 10.0}
+# Room left over after everything fits goes to what matters most: the dose line first, then the
+# instructions grow (half a point at a time) up to these sizes. They never grow past
+# what fits or onto more lines than before, and a line that had to shrink never grows.
+GROW_PT = {Layout.STANDARD: {"dose": 15, "instruction": 12},
+           Layout.HEARING: {"dose": 18, "instruction": 14},
+           Layout.LOW_VISION: {"dose": 28, "instruction": 22}}
+# Bigger pictograms may not make these lines smaller; the small print (clinic, IC number, quantity,
+# Malay check line, warning) may shrink to its own minimum to make room for them.
+KEY_ROLES = {"drug", "indication", "dose", "instruction", "notes", "patient"}
 CAPTION_MIN_PT = 5.5  # below this a caption is left off rather than printed hard to read
 
 
@@ -322,24 +331,30 @@ def layout_label(c: LabelContent, size: LabelSize, tag_style: str = "outline",
 
 def _layout(c: LabelContent, size: LabelSize) -> PlacedLabel:
     """Words come first: pictograms grow from their floor size up to PICTO_MM only while no
-    line gets smaller than it is with floor-size pictograms."""
+    key line (KEY_ROLES) gets smaller than it is with floor-size pictograms. Then the dose line
+    and instructions grow into any room left over."""
     ensure_fonts()
     if not c.pictograms:
-        return _layout_at(c, size, 0.0)
+        return _layout_at(c, size, 0.0, grow=True)
     base = _layout_at(c, size, PICTO_FLOOR_MM[c.layout])
     s = PICTO_MM[c.layout]
     while s > PICTO_FLOOR_MM[c.layout] + 1e-9:
         try:
             big = _layout_at(c, size, s, [t.point_size for t in base.texts])
-            return big
+            # nor may the dose line or instructions break onto more lines than with floor pictograms
+            if all(b.rect.height() <= f.rect.height() + 0.05 for b, f in zip(big.texts, base.texts)
+                   if b.role in ("dose", "instruction")):
+                return _layout_at(c, size, s, [t.point_size for t in base.texts], grow=True)
         except DoesNotFit:
-            s -= PICTO_STEP_MM
-    return base
+            pass
+        s -= PICTO_STEP_MM
+    return _layout_at(c, size, PICTO_FLOOR_MM[c.layout], grow=True)
 
 
 def _layout_at(c: LabelContent, size: LabelSize, picto_mm: float,
-               min_pts: list[float] | None = None) -> PlacedLabel:
-    """min_pts: no line may shrink below these sizes (DoesNotFit if it would)."""
+               min_pts: list[float] | None = None, grow: bool = False) -> PlacedLabel:
+    """min_pts: no line may shrink below these sizes (DoesNotFit if it would).
+    grow: then let the dose line and instructions use the room left over (GROW_PT)."""
     roles = {r for r, _ in c.lines}
     styles = LOW_VISION_SECOND if c.layout is Layout.LOW_VISION and "dose" in roles else STYLES[c.layout]
     lines = [(r, t) for r, t in c.lines if t]
@@ -371,7 +386,7 @@ def _layout_at(c: LabelContent, size: LabelSize, picto_mm: float,
     while sum(hs) + GAP * (len(lines) - 1) > avail_h:
         shrunk = False
         for i, (r, _) in enumerate(lines):
-            lowest = styles[r].min_pt if min_pts is None else min_pts[i]
+            lowest = styles[r].min_pt if min_pts is None or r not in KEY_ROLES else min_pts[i]
             if pts[i] - STEP >= lowest - 1e-9:
                 pts[i] -= STEP
                 shrunk = True
@@ -379,6 +394,28 @@ def _layout_at(c: LabelContent, size: LabelSize, picto_mm: float,
             worst = max(range(len(lines)), key=lambda i: hs[i])
             raise DoesNotFit(lines[worst][0])
         hs = heights()
+
+    def fits(h: list[float]) -> bool:
+        return sum(h) + GAP * (len(lines) - 1) <= avail_h
+
+    caps = GROW_PT.get(c.layout, {}) if grow else {}
+    growable = [i for i, (r, _) in enumerate(lines)
+                if r in caps and pts[i] >= styles[r].pt - 1e-9]  # a line that had to shrink stays
+    def n_lines(i: int) -> int:  # how many lines the text of line i takes at its current size
+        r, t = lines[i][0], shown()[i]
+        one = QFontMetricsF(make_font(pts[i], styles[r].bold), _device()).height() / (MEASURE_DPI / 25.4)
+        return round(_height_mm(t, pts[i], styles[r].bold, text_w) / one)
+
+    for role in ("dose", "instruction"):  # the dose line first, then the instructions
+        for i in (k for k in growable if lines[k][0] == role):
+            start = n_lines(i)
+            while pts[i] + STEP <= caps[role] + 1e-9:
+                pts[i] += STEP
+                new = heights()
+                if not fits(new) or n_lines(i) > start:  # bigger, but never broken onto more lines
+                    pts[i] -= STEP
+                    break
+                hs = new
 
     placed: list[PlacedText] = []
     y = MARGIN
