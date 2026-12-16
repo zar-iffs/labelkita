@@ -376,11 +376,46 @@ def test_option_cards_never_cut_their_words(qtbot, width):
         assert c.height() >= c.sizeHint().height()
 
 
-def test_hearing_option_fits_on_one_line_in_the_sidebar(win, qtbot):
-    from labelkita.gui.main_window import OptionCard
-    win.resize(1366, 728); win.show(); qtbot.wait(30)
-    cards = win.layout_box.findChildren(OptionCard)
-    assert cards and not any(c.stacked for c in cards)
+@pytest.mark.parametrize("size, folded", [((1366, 720), False), ((1280, 672), False), ((1093, 566), True)])
+def test_sidebar_fits_without_scrolling(win, qtbot, size, folded):
+    """Zar 2026-12-16: every sidebar control in view without scrolling. Short windows (1366 x 768 at 125%
+    and 150%) fold the label options into one line instead."""
+    win.resize(*size); win.show()
+    win.open_pdf(FIX / "sample-3-meds.pdf")
+    qtbot.wait(60)
+    assert win._side_scroll.verticalScrollBar().maximum() == 0
+    assert win.print_button.isVisible()
+    assert win.options_rows.isVisible() is not folded
+    assert win.options_summary.isVisible() is folded
+
+
+def test_label_options_fold_and_open(win, qtbot):
+    from labelkita.layout import LabelSize
+    win.resize(1093, 566); win.show(); qtbot.wait(60)
+    assert not win.options_rows.isVisible() and "9 × 6 cm" in win.options_summary_text.text()
+    win.options_toggle.click(); qtbot.wait(30)
+    assert win.options_rows.isVisible() and win.options_toggle.text() == "Done"
+    win.size_box._group.button(1).click()
+    assert win.label_size is LabelSize.FISICIEN_80x60 and "FiSiCien" in win.options_summary_text.text()
+    win.options_toggle.click(); qtbot.wait(30)
+    assert not win.options_rows.isVisible()
+
+
+def test_label_size_is_the_last_option(win):
+    """Zar 2026-12-16: label size comes last in the sidebar."""
+    grid = win.options_rows.layout()
+    rows = {grid.getItemPosition(grid.indexOf(b))[0]: b for b in (win.picto_box, win.tag_box, win.size_box)}
+    assert rows[max(rows)] is win.size_box
+
+
+def test_layout_tiles_never_cut_their_words(win, qtbot):
+    from labelkita.gui.main_window import OptionTile
+    win.resize(1366, 720); win.show(); qtbot.wait(30)
+    for t in win.layout_box.findChildren(OptionTile) + win.lang_box.findChildren(OptionTile):
+        for lab in (t.title_label, t.sub_label):
+            if lab is not None and lab.isVisible():
+                widest = max(lab.fontMetrics().horizontalAdvance(x) for x in lab.text().split("\n"))
+                assert lab.width() >= widest, lab.text()
 
 
 def test_ready_message_goes_away_by_itself(win, qtbot, monkeypatch):

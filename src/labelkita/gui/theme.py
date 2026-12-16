@@ -74,7 +74,7 @@ QCheckBox#Tick::indicator {{ width: 18px; height: 18px; border-radius: 5px; bord
                             background: {TICK_BG}; }}
 QCheckBox#Tick::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; image: url(CHECK_ICON); }}
 
-QLabel#StepNum {{ background: {ACCENT}; color: white; border-radius: 13px; font-size: 13px; font-weight: 800; }}
+QLabel#StepNum {{ background: {ACCENT}; color: white; border-radius: 12px; font-size: 12px; font-weight: 800; }}
 QLabel#StepTitle {{ font-size: 15px; font-weight: 700; }}
 QLabel#SectionTitle {{ color: {MUTED}; font-size: 12px; font-weight: 600; }}
 
@@ -89,13 +89,27 @@ QPushButton#Option:hover {{ background: {HOVER}; border-color: {OPTION_HOVER_BOR
 QPushButton#Option:checked {{ border: 2px solid {ACCENT}; background: {ACCENT_TINT}; }}
 QLabel#OptionTitle {{ font-size: 14px; font-weight: 700; }}
 QLabel#OptionSub {{ font-size: 12px; color: {MUTED}; }}
-QPushButton#Segment {{ background: {SOFT}; border: 1px solid {CARD_BORDER}; padding: 8px 10px; font-size: 13px;
-                      font-weight: 700; }}
-QPushButton#Segment:hover {{ background: {HOVER}; }}
-QPushButton#Segment:checked {{ background: {ACCENT}; color: white; border-color: {ACCENT}; }}
+QPushButton#Segment {{ background: transparent; border: none; border-radius: 8px; padding: 6px 10px;
+                      font-size: 12px; font-weight: 700; color: {MUTED}; }}
+QPushButton#Segment:hover {{ background: {HOVER}; color: {TEXT}; }}
+QPushButton#Segment:checked {{ background: {ACCENT}; color: white; }}
+QWidget#Segmented {{ background: {SOFT}; border: 1px solid {CARD_BORDER}; border-radius: 11px; }}
+QPushButton#Tile {{ background: {SOFT}; border: 1px solid {CARD_BORDER}; border-radius: 12px; }}
+QPushButton#Tile:hover {{ background: {HOVER}; border-color: {OPTION_HOVER_BORDER}; }}
+QPushButton#Tile:checked {{ border: 2px solid {ACCENT}; background: {ACCENT_TINT}; }}
+QLabel#TileTitle {{ font-size: 14px; font-weight: 700; }}
+QLabel#TileSub {{ font-size: 11px; color: {MUTED}; }}
+QLabel#TileNote {{ font-size: 12px; color: {MUTED}; }}
+QFrame#OptionsCard {{ background: {SOFT}; border: 1px solid {CARD_BORDER}; border-radius: 14px; }}
+QLabel#OptionsSummary {{ font-size: 12px; color: {MUTED}; }}
+QLabel#RowLabel {{ font-size: 13px; font-weight: 700; }}
+QPushButton#SmallLink {{ background: transparent; border: none; padding: 0; text-align: left; color: {ACCENT_LINK};
+                        font-size: 11px; font-weight: 600; }}
+QPushButton#SmallLink:hover {{ text-decoration: underline; }}
 
-QPushButton#Primary {{ background: {ACCENT}; color: white; border: none; border-radius: 14px; padding: 14px;
+QPushButton#Primary {{ background: {ACCENT}; color: white; border: none; border-radius: 14px; padding: 12px;
                       font-size: 16px; font-weight: 800; }}
+QPushButton#Primary[slim="true"] {{ padding: 8px; }}
 QPushButton#Primary:hover {{ background: {ACCENT_HOVER}; }}
 QPushButton#Primary:pressed {{ background: {ACCENT_DARK}; }}
 QPushButton#Primary:disabled {{ background: {ACCENT_DISABLED}; color: rgba(255, 255, 255, 0.9); }}
