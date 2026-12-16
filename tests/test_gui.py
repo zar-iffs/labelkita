@@ -291,13 +291,13 @@ def test_app_logo_is_used(win):
 
 def test_light_glass_is_the_default_skin(win):
     assert win.skin == "glass"
-    assert "#BCD6FF" in win.styleSheet()
+    assert "#E3E9F8" in win.styleSheet()
 
 
 def test_skin_button_switches_to_dark_and_is_remembered(win, qtbot, tmp_path):
     from labelkita.gui import theme
     win.skin_button.click()
-    assert win.skin == "dark" and "#0E1433" in win.styleSheet()
+    assert win.skin == "dark" and "#0C0F20" in win.styleSheet()
     table = PhraseTable.load(tmp_path / "master.csv", tmp_path / "local.csv")
     w2 = MainWindow(table, tmp_path / "settings.json"); qtbot.addWidget(w2)
     assert w2.skin == "dark"
