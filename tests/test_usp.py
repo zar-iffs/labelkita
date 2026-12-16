@@ -178,7 +178,7 @@ def test_usp_words_fall_back_to_plain_malay_when_missing(home, tmp_path, real):
 def test_our_set_still_prints_no_words_for_injection_timing(home, tmp_path, real):
     usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs()))
     [c] = build_labels([real[0]], Language.CHINESE, Layout.STANDARD, PhraseTable.load(MASTER_PATH, None))
-    assert "notes" not in dict(c.lines)
+    assert dict(c.lines)["notes"] == "不可冷冻"  # only "don't freeze" (no pictogram of ours), not the timing
 
 
 def test_usp_labels_have_no_dose_grid(home, tmp_path):
@@ -280,3 +280,109 @@ def test_usp_times_a_day_needs_its_gif(home, tmp_path, real):
     [c] = build_labels([_pred(real, "Ambil 1 biji 2 kali sehari", "bersama makanan")],
                        Language.CHINESE, Layout.STANDARD, PhraseTable.load(MASTER_PATH, None), "usp")
     assert c.pictograms == ["usp:18"]
+
+
+def test_do_not_freeze_shows_usp_51_in_usp_mode_and_words_in_both(home, tmp_path, real):
+    usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs() + ["pictogif/51.GIF"]))
+    master = PhraseTable.load(MASTER_PATH, None)
+    [c] = build_labels([real[0]], Language.CHINESE, Layout.STANDARD, master, "usp")
+    assert c.pictograms == ["usp:61", "usp:20", "usp:51"]
+    assert "不可冷冻" in dict(c.lines)["notes"]
+    [ours] = build_labels([real[0]], Language.CHINESE, Layout.STANDARD, master)
+    assert ours.pictograms == ["inject_under_skin", "before_food_30min", "refrigerate"]  # no USP in our set
+    assert "不可冷冻" in dict(ours.lines)["notes"]
+    [ta] = build_labels([real[0]], Language.TAMIL, Layout.STANDARD, master, "usp")
+    assert "உறைய வைக்க வேண்டாம்" in dict(ta.lines)["notes"]
+
+
+def test_usp_only_names_are_never_drawn_with_our_set(home, tmp_path, real):
+    """Even if a phrase names a USP-only pictogram in its own Pictograms column."""
+    lines = MASTER_PATH.read_text(encoding="utf-8").splitlines()
+    lines = [l.replace("phrase,Jangan Dibekukan,-,-,,jangan bekukan,,", "phrase,Jangan Dibekukan,-,-,,jangan bekukan,do_not_freeze,")
+             .replace("phrase,Jangan Dibekukan,不可冷冻,உறைய வைக்க வேண்டாம்,,jangan bekukan,,", "phrase,Jangan Dibekukan,-,-,,jangan bekukan,do_not_freeze,")
+             for l in lines]
+    p = tmp_path / "t.csv"
+    p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    [c] = build_labels([real[0]], Language.CHINESE, Layout.STANDARD, PhraseTable.load(p, None))
+    assert "do_not_freeze" not in c.pictograms
+    assert "jangan bekukan" in dict(c.lines)["notes"]  # "-" but nothing to show it: words instead
+
+
+def test_usp_only_names_do_not_clash_with_ours():
+    assert not set(usp.USP_ONLY) & set(usp.USP_MAP)
+    assert set(usp.USP_ONLY.values()) & set(usp.USP_MAP.values()) == {"41"}  # wash hands (before and after)
+
+
+def _every_gif():
+    nums = {*usp.USP_MAP.values(), *usp.USP_ONLY.values(), *usp.SCHEDULE.values(),
+            *usp.SCHEDULE_WITH_MEALS.values(), *usp.COMBINED.values()}
+    return [f"pictogif/{n}.GIF" for n in nums]
+
+
+def _with(real, i, **kw):
+    from dataclasses import replace
+    return replace(real[i], **kw)
+
+
+@pytest.mark.parametrize("text, name", [
+    ("Jangan kunyah", "do_not_chew"), ("Kunyah sebelum telan", "chew"), ("Jangan goncang", "do_not_shake"),
+    ("Goncang botol sebelum guna", "shake_well"), ("Kumur dan jangan telan", "gargle"),
+    ("Ambil sejam sebelum makan", "before_food_1h"), ("Ambil 1 jam sebelum makan", "before_food_1h"),
+    ("Boleh menyebabkan mengantuk", "drowsy"), ("Jangan memandu jika mengantuk", "no_driving_if_drowsy"),
+    ("Elakkan alkohol/ arak/ minuman keras", "no_alcohol"), ("Basuh tangan sebelum dan selepas guna", "wash_hands_before_after")])
+def test_myphis_wording_calls_for_usp_pictograms(text, name):
+    assert name in usp.keyword_names(text)
+
+
+@pytest.mark.parametrize("text, never", [
+    ("Jangan kunyah", "chew"), ("Jangan goncang", "shake_well"), ("Jangan memandu jika mengantuk", "drowsy"),
+    ("Sila ambil ubat SELEPAS makan", "after_food_1h"), ("Suntik 30 minit SEBELUM makan", "before_food_1h"),
+    ("Boleh diambil SEBELUM ATAU SELEPAS makan", "before_food_1h")])
+def test_myphis_wording_never_calls_for_the_opposite(text, never):
+    assert never not in usp.keyword_names(text)
+
+
+def test_usp_keywords_draw_on_the_label_with_words(home, tmp_path, real):
+    usp.import_zip(make_zip(tmp_path / "p.zip", _every_gif()))
+    t = PhraseTable.load(MASTER_PATH, tmp_path / "local.csv")
+    t.add_local(__import__("labelkita.model", fromlist=["PhraseEntry"]).PhraseEntry(
+        key="Boleh menyebabkan mengantuk", kind="phrase", zh="可能引起嗜睡", ta="தூக்கம் வரலாம்"))
+    lab = _with(real, 1, notes="Boleh menyebabkan mengantuk.")
+    [c] = build_labels([lab], Language.CHINESE, Layout.STANDARD, t, "usp")
+    assert "usp:24" in c.pictograms and "可能引起嗜睡" in dict(c.lines)["notes"]
+    [ours] = build_labels([lab], Language.CHINESE, Layout.STANDARD, t)
+    assert not any(p.startswith("usp:") for p in ours.pictograms)
+
+
+def test_usp_indication_pictures_for_three_conditions_only(home, tmp_path, real):
+    usp.import_zip(make_zip(tmp_path / "p.zip", _every_gif()))
+    t = PhraseTable.load(MASTER_PATH, None)
+    for ind, pic in (("Tekanan Darah Tinggi", "usp:60"), ("Sakit jantung", "usp:75"),
+                     ("Migrain / Sakit kepala", "usp:74"), ("Asma / Lelah", None), ("gastrik", None)):
+        [c] = build_labels([_with(real, 4, indication=ind)], Language.CHINESE, Layout.STANDARD, t, "usp")
+        assert (pic in c.pictograms) if pic else not c.pictograms, ind
+        [ours] = build_labels([_with(real, 4, indication=ind)], Language.CHINESE, Layout.STANDARD, t)
+        assert not any(p.startswith("usp:") for p in ours.pictograms)
+
+
+def test_wash_before_and_after_with_suppository_is_one_usp_picture(home, tmp_path, real, monkeypatch):
+    monkeypatch.setattr(usp, "USE_COMBINED", True)
+    usp.import_zip(make_zip(tmp_path / "p.zip", _every_gif()))
+    t = PhraseTable.load(MASTER_PATH, None)
+    [c] = build_labels([real[2]], Language.CHINESE, Layout.STANDARD, t, "usp")
+    assert c.pictograms == ["usp:28"]  # wash hands / insert into rectum / wash hands again
+    [c] = build_labels([_with(real, 2, notes="")], Language.CHINESE, Layout.STANDARD, t, "usp")
+    assert c.pictograms == ["usp:27"]  # no washing instruction: just insert
+
+
+def test_wash_before_and_after_falls_back_to_two_pictures_without_the_combined_gif(home, tmp_path, real, monkeypatch):
+    monkeypatch.setattr(usp, "USE_COMBINED", True)
+    usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs()))
+    [c] = build_labels([real[2]], Language.CHINESE, Layout.STANDARD, PhraseTable.load(MASTER_PATH, None), "usp")
+    assert c.pictograms == ["usp:27", "usp:41"]
+
+
+def test_wash_and_use_stay_two_pictures_while_combined_is_off(home, tmp_path, real):
+    usp.import_zip(make_zip(tmp_path / "p.zip", _every_gif()))
+    [c] = build_labels([real[2]], Language.CHINESE, Layout.STANDARD, PhraseTable.load(MASTER_PATH, None), "usp")
+    assert c.pictograms == ["usp:27", "usp:41"]

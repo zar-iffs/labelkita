@@ -419,7 +419,8 @@ def test_room_left_over_goes_to_the_dose_line(qapp, table):
                         if t.role == "dose":
                             assert t.point_size <= L.GROW_PT[layout]["dose"]
                             grew += t.point_size > L.STYLES[layout]["dose"].pt
-    assert grew >= 10
+    # 8: the insulin's low-vision second label now spends its spare room on "do not freeze" words
+    assert grew >= 8
 
 
 def test_standard_pictures_grow_to_20mm_only_into_room_no_words_need(qapp, table):
