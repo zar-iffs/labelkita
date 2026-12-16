@@ -243,6 +243,8 @@ def _aspect(name: str) -> float:
     """Height / width of a pictogram as drawn: 1 for LabelKita's square SVGs, the image's own
     shape for a USP GIF (drawn whole, never cropped or stretched)."""
     from . import usp
+    if name.startswith("grid:"):
+        return 1 / GRID_ASPECT
     if not name.startswith(usp.PREFIX):
         return 1.0
     f = usp.image_path(name[len(usp.PREFIX):])

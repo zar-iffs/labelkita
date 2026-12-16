@@ -41,6 +41,7 @@ USP_MAP: dict[str, str] = {
     "insert_rectal": "27",      # Insert into rectum
     "inject_under_skin": "61",  # Injection
     "refrigerate": "20",        # Store in refrigerator
+    "finish_course": "11A",     # Take until gone (stacked; not in every USP GIF zip)
 }
 
 # USP pictograms LabelKita has no drawing of its own for. A phrase in the table may name these
