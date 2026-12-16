@@ -101,6 +101,9 @@ def main(argv=None) -> int:
         win.set_skin(skin)
         win.show_fitted()
         check(win, "main window, empty")
+        sb = win._side_scroll.verticalScrollBar()
+        print(f"{tag} {skin}: sidebar " + (f"scrolls by {sb.maximum()} px" if sb.maximum() else "fits without scrolling")
+              + f" (compact level {win._compact})", file=sys.stderr)
         win.open_pdf(FIXTURE)
         for lang, *_ in LANGS:
             for lay, *_ in LAYOUTS:

@@ -52,6 +52,7 @@ PREVIEW_MIN_W, PREVIEW_MAX_W = 260, 420  # card width range in screen points (Fi
 # (96 screen points per inch, which Windows display scaling then enlarges like everything else).
 ZOOM_STEPS = (50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400)
 SCREEN_PT_PER_MM = 96 / 25.4
+SECTION_GAP = 8  # extra room between the sidebar's sections
 SIDEBAR_WIDTH = 390  # fits "Hearing impaired · Pictures and short wording" on one line at 100%
 PREFERRED_W, PREFERRED_H = 1320, 860
 MIN_W, MIN_H = 860, 560
@@ -168,22 +169,92 @@ class Toast(QFrame):
         self.show()
 
 
+class OptionTile(QPushButton):
+    """A compact selectable tile: title over a small note, centred. Tiles sit side by side, so a group of
+    three takes one row instead of three. A title too wide for its tile breaks at its spaces onto more
+    lines; it is never cut off."""
+    PAD_X, PAD_Y = 8, 7
+
+    def __init__(self, title: str, sub: str = ""):
+        super().__init__()
+        self.setObjectName("Tile")
+        self._title = title
+        v = QVBoxLayout(self)
+        v.setContentsMargins(self.PAD_X, self.PAD_Y, self.PAD_X, self.PAD_Y)
+        v.setSpacing(0)
+        self.title_label = QLabel(title); self.title_label.setObjectName("TileTitle")
+        self.sub_label = QLabel(sub) if sub else None
+        if self.sub_label is not None:
+            self.sub_label.setObjectName("TileSub")
+        for w in (self.title_label, self.sub_label):
+            if w is not None:
+                w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+                w.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        v.addStretch(1)
+        v.addWidget(self.title_label)
+        if self.sub_label is not None:
+            v.addWidget(self.sub_label)
+        v.addStretch(1)
+
+    def _inner(self, width: int) -> int:
+        return width - 2 * self.PAD_X - 4  # 4 = the selected border
+
+    def _text_width(self, w: QLabel, text: str) -> int:
+        w.ensurePolished()
+        return max(w.fontMetrics().horizontalAdvance(line) for line in text.split("\n")) + 4
+
+    def wrap_for(self, width: int) -> None:
+        """One line when it fits, else one word per line (titles here are one to three words)."""
+        one = self._title
+        many = "\n".join(self._title.split())
+        self.title_label.setText(one if self._text_width(self.title_label, one) <= self._inner(width) else many)
+
+    def lines(self) -> int:
+        return self.title_label.text().count("\n") + 1
+
+    def min_width(self) -> int:
+        words = self._text_width(self.title_label, "\n".join(self._title.split()))
+        sub = self._text_width(self.sub_label, self.sub_label.text()) if self.sub_label else 0
+        return max(words, sub) + 2 * self.PAD_X + 4
+
+    def sizeHint(self) -> QSize:
+        self.ensurePolished()
+        h = 2 * self.PAD_Y + 4 + self.title_label.sizeHint().height()
+        if self.sub_label is not None and not self.sub_label.isHidden():
+            h += self.sub_label.sizeHint().height()
+        return QSize(self.min_width(), h)
+
+    def minimumSizeHint(self) -> QSize:
+        return self.sizeHint()
+
+
 class OptionGroup(QWidget):
-    """A set of selectable cards (or segments) with a small QComboBox-like API."""
+    """A set of selectable cards, tiles or segments with a small QComboBox-like API.
+    style: "cards" (one per row, title and note), "tiles" (side by side, title over note) or
+    "segmented" (one pill-shaped switch)."""
     currentIndexChanged = Signal(int)
 
-    def __init__(self, items, segmented: bool = False):
+    def __init__(self, items, segmented: bool = False, style: str | None = None):
         super().__init__()
+        self.style_kind = style or ("segmented" if segmented else "cards")
         self._values = [v for v, *_ in items]
-        lay = QHBoxLayout(self) if segmented else QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(0 if segmented else 6)
+        lay = QVBoxLayout(self) if self.style_kind == "cards" else QHBoxLayout(self)
+        if self.style_kind == "segmented":
+            self.setObjectName("Segmented")
+            self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+            lay.setContentsMargins(3, 3, 3, 3)
+            lay.setSpacing(2)
+        else:
+            lay.setContentsMargins(0, 0, 0, 0)
+            lay.setSpacing(6)
         self._group = QButtonGroup(self)
         self._group.setExclusive(True)
         for i, (_, title, sub) in enumerate(items):
-            if segmented:
+            if self.style_kind == "segmented":
                 b = QPushButton(title)
                 b.setObjectName("Segment")
+            elif self.style_kind == "tiles":
+                b = OptionTile(title, sub)
             else:
                 b = OptionCard(title, sub)
             b.setCheckable(True)
@@ -191,10 +262,12 @@ class OptionGroup(QWidget):
             b.setSizePolicy(QSizePolicy.Policy.Expanding,
                             QSizePolicy.Policy.Fixed)
             self._group.addButton(b, i)
-            lay.addWidget(b)
+            lay.addWidget(b, 1)
         self._group.button(0).setChecked(True)
         self._group.idClicked.connect(self._clicked)
         self._current = 0
+        if self.style_kind == "tiles":
+            self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
 
     def _clicked(self, i: int) -> None:
         if i != self._current:
@@ -211,6 +284,41 @@ class OptionGroup(QWidget):
         for c in cards:
             c._arrange(stacked)
 
+    def _tiles(self) -> list[OptionTile]:
+        return [b for b in self._group.buttons() if isinstance(b, OptionTile)]
+
+    def _arrange_tiles(self, width: int) -> None:
+        tiles = self._tiles()
+        if not tiles:
+            return
+        sp = self.layout().spacing()
+        each = (width - sp * (len(tiles) - 1)) // len(tiles)
+        for t in tiles:
+            t.wrap_for(each)
+        # all tiles in a row are the same height, so they line up; shorter words sit in the middle
+        h = max(t.sizeHint().height() for t in tiles)
+        for t in tiles:
+            t.setFixedHeight(h)
+        self.setFixedHeight(h)
+
+    def minimumSizeHint(self) -> QSize:
+        tiles = self._tiles()
+        if not tiles:
+            return super().minimumSizeHint()
+        sp = self.layout().spacing()
+        return QSize(max(t.min_width() for t in tiles) * len(tiles) + sp * (len(tiles) - 1),
+                     super().minimumSizeHint().height())
+
+    def resizeEvent(self, e):
+        if self._tiles():
+            self._arrange_tiles(e.size().width())
+        super().resizeEvent(e)
+
+    def showEvent(self, e):
+        if self._tiles():
+            self._arrange_tiles(self.width())
+        super().showEvent(e)
+
     def currentData(self):
         return self._values[self._current]
 
@@ -226,9 +334,9 @@ class DropZone(QFrame):
         super().__init__()
         self.setObjectName("DropZone")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setMinimumHeight(96)
+        self.setMinimumHeight(72)
         v = QVBoxLayout(self)
-        v.setContentsMargins(16, 14, 16, 14)
+        v.setContentsMargins(16, 10, 16, 10)
         v.setSpacing(2)
         self.title = QLabel("Drop the MyPhIS label PDF here")
         self.title.setObjectName("DropTitle")
@@ -240,6 +348,11 @@ class DropZone(QFrame):
 
     def mouseReleaseEvent(self, e):
         self.clicked.emit()
+
+    def set_compact(self, on: bool, one_line: bool = False) -> None:
+        self.setMinimumHeight(40 if one_line else 56 if on else 72)
+        self.layout().setContentsMargins(16, 6 if on else 10, 16, 6 if on else 10)
+        self.hint.setVisible(not one_line)
 
     def set_loaded(self, n: int | None) -> None:
         self.setProperty("loaded", n is not None)
@@ -253,16 +366,23 @@ class DropZone(QFrame):
         self.style().polish(self)
 
 
-def _step(num: str | None, title: str) -> QWidget:
+def _step(num: str | None, title: str, right: QWidget | None = None) -> QWidget:
     w = QWidget()
-    h = QHBoxLayout(w); h.setContentsMargins(0, 4, 0, 2); h.setSpacing(10)
+    h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(10)
     if num:
-        n = QLabel(num); n.setObjectName("StepNum"); n.setFixedSize(26, 26)
+        n = QLabel(num); n.setObjectName("StepNum"); n.setFixedSize(24, 24)
         n.setAlignment(Qt.AlignmentFlag.AlignCenter)
         h.addWidget(n)
     t = QLabel(title); t.setObjectName("StepTitle" if num else "SectionTitle")
     h.addWidget(t); h.addStretch()
+    if right is not None:
+        h.addWidget(right)
     return w
+
+
+def _row_label(text: str) -> QLabel:
+    lab = QLabel(text); lab.setObjectName("RowLabel")
+    return lab
 
 
 def _glass() -> QFrame:
@@ -303,11 +423,14 @@ class MainWindow(QMainWindow):
         outer = QVBoxLayout(root)
         outer.setContentsMargins(18, 16, 18, 18)
         outer.setSpacing(14)
+        self._outer = outer
 
         # header
         header = _glass()
         h = QHBoxLayout(header); h.setContentsMargins(18, 12, 14, 12); h.setSpacing(12)
+        self._header_layout = h
         logo = QLabel(); logo.setPixmap(logo_pixmap(50)); logo.setFixedSize(50, 50)
+        self._logo = logo
         h.addWidget(logo)
         titles = QVBoxLayout(); titles.setSpacing(0)
         t = QLabel("LabelKita"); t.setObjectName("AppTitle")
@@ -336,54 +459,79 @@ class MainWindow(QMainWindow):
         body = QHBoxLayout(); body.setSpacing(14)
         outer.addLayout(body, 1)
 
-        # left: steps
+        # left: steps 1-3, then the label options, then Print (always in view at the bottom)
         side = _glass(); side.setFixedWidth(SIDEBAR_WIDTH)
         side_v = QVBoxLayout(side); side_v.setContentsMargins(0, 0, 0, 0); side_v.setSpacing(0)
         steps = QWidget(); steps.setObjectName("SideHost")
-        sv = QVBoxLayout(steps); sv.setContentsMargins(20, 16, 20, 8); sv.setSpacing(8)
+        sv = QVBoxLayout(steps); sv.setContentsMargins(20, 14, 20, 6); sv.setSpacing(6)
+        # a last resort for very small screens (1366 x 768 at 150%): normally everything fits, no scrolling
         self._side_scroll = QScrollArea(); self._side_scroll.setObjectName("SideScroll")
         self._side_scroll.setWidgetResizable(True); self._side_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self._side_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._side_scroll.setWidget(steps)
         side_v.addWidget(self._side_scroll, 1)
-        bottom = QVBoxLayout(); bottom.setContentsMargins(20, 6, 20, 18); bottom.setSpacing(8)
+        bottom = QVBoxLayout(); bottom.setContentsMargins(20, 6, 20, 16); bottom.setSpacing(8)
         side_v.addLayout(bottom)
-        sv.addWidget(_step("1", "Drop the MyPhIS label"))
+        self.close_button = QPushButton("Clear"); self.close_button.setObjectName("Link")
+        self.close_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.close_button.setToolTip("Close this patient's PDF")
+        self.close_button.clicked.connect(self.close_document)
+        self.close_button.hide()
+        sv.addWidget(_step("1", "Drop the MyPhIS label", self.close_button))
         self.drop_zone = DropZone()
         self.drop_zone.clicked.connect(self._choose_pdf)
         sv.addWidget(self.drop_zone)
-        self.close_button = QPushButton("Clear"); self.close_button.setObjectName("Link")
-        self.close_button.clicked.connect(self.close_document)
-        self.close_button.hide()
-        sv.addWidget(self.close_button, 0, Qt.AlignmentFlag.AlignRight)
+        sv.addSpacing(SECTION_GAP)
         sv.addWidget(_step("2", "Choose a language"))
-        self.lang_box = OptionGroup(LANGS)
+        self.lang_box = OptionGroup(LANGS, style="tiles")
         sv.addWidget(self.lang_box)
-        sv.addSpacing(4)
+        sv.addSpacing(SECTION_GAP)
         sv.addWidget(_step("3", "Choose a layout"))
-        self.layout_box = OptionGroup(LAYOUTS)
+        self.layout_box = OptionGroup([(v, t, "") for v, t, _ in LAYOUTS], style="tiles")  # note below
         sv.addWidget(self.layout_box)
-        sv.addSpacing(4)
-        sv.addWidget(_step(None, "Label size"))
-        self.size_box = OptionGroup(SIZES, segmented=True)
-        self.size_box.blockSignals(True)
-        self.size_box.setCurrentIndex([s for s, *_ in SIZES].index(self.label_size))
-        self.size_box.blockSignals(False)
-        sv.addWidget(self.size_box)
-        sv.addSpacing(4)
-        sv.addWidget(_step(None, "Pictograms"))
+        self.layout_note = QLabel(""); self.layout_note.setObjectName("TileNote")
+        self.layout_note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        sv.addWidget(self.layout_note)
+        sv.addSpacing(SECTION_GAP)
+
+        # label options: rarely changed, so one quiet card with a row each; label size last (Zar)
+        opts = QFrame(); opts.setObjectName("OptionsCard")
+        self.options_card = opts
+        ov = QVBoxLayout(opts); ov.setContentsMargins(14, 10, 10, 10); ov.setSpacing(6)
+        # on a short screen the card folds into one line that says what is chosen; "Change" opens it
+        self.options_summary = QWidget()
+        sh = QHBoxLayout(self.options_summary); sh.setContentsMargins(0, 0, 0, 0); sh.setSpacing(8)
+        st = QVBoxLayout(); st.setSpacing(0)
+        st.addWidget(_row_label("Label options"))
+        self.options_summary_text = QLabel(""); self.options_summary_text.setObjectName("OptionsSummary")
+        self.options_summary_text.setWordWrap(True)
+        st.addWidget(self.options_summary_text)
+        sh.addLayout(st, 1)
+        self.options_toggle = QPushButton("Change"); self.options_toggle.setObjectName("Link")
+        self.options_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.options_toggle.clicked.connect(self.toggle_options)
+        sh.addWidget(self.options_toggle, 0, Qt.AlignmentFlag.AlignVCenter)
+        ov.addWidget(self.options_summary)
+        self.options_rows = QWidget()
+        ov.addWidget(self.options_rows)
+        og = QGridLayout(self.options_rows); og.setContentsMargins(0, 0, 0, 0)
+        og.setHorizontalSpacing(10); og.setVerticalSpacing(8)
+        og.setColumnStretch(0, 1)
         self.picto_box = OptionGroup(PICTO_SETS, segmented=True)
         self.pictogram_set = self._settings.get("pictogram_set", "ours")
         if self.pictogram_set == "usp" and not usp.installed():
             self.pictogram_set = "ours"
         self._show_picto_set()
-        sv.addWidget(self.picto_box)
-        self.usp_button = QPushButton(); self.usp_button.setObjectName("Link")
+        self.usp_button = QPushButton(); self.usp_button.setObjectName("SmallLink")
         self.usp_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.usp_button.clicked.connect(lambda: self.import_usp())
         self._refresh_usp_button()
-        sv.addWidget(self.usp_button, 0, Qt.AlignmentFlag.AlignRight)
-        sv.addWidget(_step(None, "Indication tag"))
+        picto_label = QWidget()
+        pl = QVBoxLayout(picto_label); pl.setContentsMargins(0, 0, 0, 0); pl.setSpacing(0)
+        pl.addWidget(_row_label("Pictograms"))
+        pl.addWidget(self.usp_button, 0, Qt.AlignmentFlag.AlignLeft)
+        og.addWidget(picto_label, 0, 0)
+        og.addWidget(self.picto_box, 0, 1)
         self.tag_box = OptionGroup(TAG_STYLES, segmented=True)
         self.tag_style = self._settings.get("indication_tag", "outline")
         if self.tag_style not in [v for v, *_ in TAG_STYLES]:
@@ -391,8 +539,23 @@ class MainWindow(QMainWindow):
         self.tag_box.setCurrentIndex([v for v, *_ in TAG_STYLES].index(self.tag_style))
         self.tag_box.setToolTip("Outline prints well on any label printer. Black stands out more; "
                                 "check a test print first.")
-        sv.addWidget(self.tag_box)
+        og.addWidget(_row_label("Indication tag"), 1, 0)
+        og.addWidget(self.tag_box, 1, 1)
+        self.size_box = OptionGroup(SIZES, segmented=True)
+        self.size_box.blockSignals(True)
+        self.size_box.setCurrentIndex([s for s, *_ in SIZES].index(self.label_size))
+        self.size_box.blockSignals(False)
+        og.addWidget(_row_label("Label size"), 2, 0)
+        og.addWidget(self.size_box, 2, 1)
+        switches = (self.picto_box, self.tag_box, self.size_box)
+        col = max(b.sizeHint().width() for b in switches)  # one column: the switches line up
+        for b in switches:
+            b.setFixedWidth(col)
+        sv.addWidget(opts)
         sv.addStretch()
+        self._steps = steps
+        self._options_open: bool | None = None  # None = open whenever the sidebar has room
+        self._compact = -1
         self.toast = Toast()
         self.message = self.toast.label
         self.message.setText(EMPTY_TEXT)
@@ -406,6 +569,11 @@ class MainWindow(QMainWindow):
 
         self.lang_box.currentIndexChanged.connect(self.rebuild)
         self.layout_box.currentIndexChanged.connect(self.rebuild)
+        self._refresh_layout_note()
+        for b in (self.picto_box, self.tag_box, self.size_box):
+            b.currentIndexChanged.connect(lambda _: self._refresh_options_summary())
+        self._refresh_options_summary()
+        self._fit_sidebar()
         self.size_box.currentIndexChanged.connect(lambda _: self.set_label_size(self.size_box.currentData()))
         self.picto_box.currentIndexChanged.connect(lambda _: self.set_pictogram_set(self.picto_box.currentData()))
         self.tag_box.currentIndexChanged.connect(lambda _: self.set_tag_style(self.tag_box.currentData()))
@@ -501,6 +669,11 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, e):
         super().resizeEvent(e)
         self._fit_header()
+        QTimer.singleShot(0, self._fit_sidebar)  # after the panels have their new size
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        QTimer.singleShot(0, self._fit_sidebar)
 
     def _fit_header(self) -> None:
         fm_sub, fm_badge = self.subtitle.fontMetrics(), self.badge.fontMetrics()
@@ -607,7 +780,81 @@ class MainWindow(QMainWindow):
         self.lang_box.blockSignals(False); self.layout_box.blockSignals(False)
         self.rebuild()
 
+    # sidebar: everything in view without scrolling, folding the least-used parts first on short screens
+    # 0 = full; 1 = tighter gaps; 2 = label options folded; 3 = layout note hidden too;
+    # 4 = slimmer header and window edges (very short screens, e.g. 1366 x 768 at 150%); 5 = tile notes hidden
+    COMPACT_LEVELS = 5
+
+    def _set_slim_chrome(self, slim: bool) -> None:
+        self._outer.setContentsMargins(*((14, 10, 14, 12) if slim else (18, 16, 18, 18)))
+        self._outer.setSpacing(10 if slim else 14)
+        self._header_layout.setContentsMargins(*((14, 6, 12, 6) if slim else (18, 12, 14, 12)))
+        n = 40 if slim else 50
+        self._logo.setPixmap(logo_pixmap(n)); self._logo.setFixedSize(n, n)
+        b = 40 if slim else 46
+        for bt in (self.skin_button, self.help_button, self.contribute_button, self.about_button):
+            bt.setFixedSize(b, b)
+        self.print_button.setProperty("slim", slim)
+        self.print_button.setMinimumHeight(0)
+        self.print_button.style().unpolish(self.print_button); self.print_button.style().polish(self.print_button)
+
+    def _apply_compact(self, level: int) -> None:
+        self._compact = level
+        sv = self._steps.layout()
+        gap = SECTION_GAP if level == 0 else 0
+        for i in range(sv.count()):
+            it = sv.itemAt(i)
+            if it.spacerItem() is not None and it.spacerItem().sizePolicy().verticalPolicy() == QSizePolicy.Policy.Fixed:
+                it.spacerItem().changeSize(0, gap, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        sv.setSpacing(6 if level == 0 else 4)
+        self.drop_zone.set_compact(level > 0, one_line=level >= 4)
+        self._set_slim_chrome(level >= 4)
+        for t in self.lang_box._tiles():
+            if t.sub_label is not None:
+                t.sub_label.setVisible(level < 5)
+                t.setToolTip(t.sub_label.text() if level >= 5 else "")
+        self.lang_box._arrange_tiles(self.lang_box.width())
+        folded = level >= 2 if self._options_open is None else not self._options_open
+        self.options_rows.setVisible(not folded)
+        self.options_summary.setVisible(folded or level >= 2)
+        self.options_toggle.setText("Change" if folded else "Done")
+        self.layout_note.setVisible(level < 3)
+        self.layout_box.setToolTip(self.layout_note.text() if level >= 3 else "")
+        sv.invalidate()
+        sv.activate()
+        self.centralWidget().layout().activate()  # so the sidebar's new room can be measured
+
+    def _sidebar_need(self) -> int:
+        return self._steps.layout().minimumSize().height()
+
+    def _fit_sidebar(self) -> None:
+        if not hasattr(self, "_steps"):
+            return
+        room = self._side_scroll.viewport().height()
+        if room <= 1:
+            return
+        for level in range(self.COMPACT_LEVELS + 1):
+            self._apply_compact(level)
+            if self._sidebar_need() <= room:
+                return
+
+    def toggle_options(self) -> None:
+        """Open or fold the label options card (only offered when the screen is short)."""
+        self._options_open = not self.options_rows.isVisible()
+        self._apply_compact(max(self._compact, 2))
+        if self._options_open:
+            QTimer.singleShot(0, lambda: self._side_scroll.ensureWidgetVisible(self.options_card, 0, 0))
+
+    def _refresh_options_summary(self) -> None:
+        self.options_summary_text.setText(" · ".join(
+            g._group.checkedButton().text() for g in (self.picto_box, self.tag_box, self.size_box))
+            .replace("Outline", "Outline tag").replace("Black", "Black tag"))
+
+    def _refresh_layout_note(self) -> None:
+        self.layout_note.setText(LAYOUTS[self.layout_box.currentIndex()][2])
+
     def rebuild(self, *_):
+        self._refresh_layout_note()
         self._placed = []
         self._clear_previews()
         self.unverified_banner.hide()
