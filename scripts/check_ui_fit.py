@@ -139,7 +139,8 @@ def main(argv=None) -> int:
             app.processEvents()
             print(f"{tag} {skin}: with {kind} message, sidebar "
                   + (f"scrolls by {sb.maximum()} px" if sb.maximum() else "fits without scrolling")
-                  + f" (compact level {win._compact})", file=sys.stderr)
+                  + f" (compact level {win._compact}), message "
+                  + ("above Print" if win._side.isAncestorOf(win.toast) else "under Check and print"), file=sys.stderr)
         win.usp_button.setText("Re-import USP set")
         check(win, "main window, USP set imported")
         # the smallest the window may be made

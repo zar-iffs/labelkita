@@ -616,7 +616,7 @@ class MainWindow(QMainWindow):
         self.print_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.print_button.clicked.connect(self.print_labels)
         # status messages sit just above Print, in the sidebar's spare room: never over a control, and
-        # always in view (the steps above fold a little on a short screen to make room)
+        # always in view (on a short screen with no spare room they show under "Check and print")
         bottom.addWidget(self.toast)
         self.toast.shown.connect(lambda _: QTimer.singleShot(0, self._fit_sidebar))
         bottom.addWidget(self.print_button)
@@ -844,9 +844,10 @@ class MainWindow(QMainWindow):
 
     # sidebar: everything in view without scrolling, folding the least-used parts first on short screens
     # 0 = full; 1 = tighter gaps; 2 = label options folded; 3 = layout note hidden too;
-    # 4 = slimmer header and window edges (very short screens, e.g. 1366 x 768 at 150%); 5 = tile notes hidden;
-    # 6 = a message that still doesn't fit above Print shows under "Check and print" instead
-    COMPACT_LEVELS = 6
+    # 4 = slimmer header and window edges (very short screens, e.g. 1366 x 768 at 150%); 5 = tile notes hidden.
+    # A message never changes the level: it takes the sidebar's spare room above Print when there is
+    # enough, and otherwise shows under "Check and print", so nothing folds or jumps when it comes and goes.
+    COMPACT_LEVELS = 5
 
     def _set_slim_chrome(self, slim: bool) -> None:
         self._outer.setContentsMargins(*((14, 10, 14, 12) if slim else (18, 16, 18, 18)))
@@ -883,7 +884,6 @@ class MainWindow(QMainWindow):
         self.options_toggle.setText("Change" if folded else "Done")
         self.layout_note.setVisible(level < 3)
         self.layout_box.setToolTip(self.layout_note.text() if level >= 3 else "")
-        self._place_toast(in_sidebar=level < 6)
         sv.invalidate()
         sv.activate()
         self._outer.activate()  # so the sidebar's new room can be measured
@@ -914,10 +914,15 @@ class MainWindow(QMainWindow):
             return
         if self._side.height() <= 1:
             return
+        self._place_toast(in_sidebar=False)
         for level in range(self.COMPACT_LEVELS + 1):
             self._apply_compact(level)
             if self._sidebar_need() <= self._sidebar_room():
-                return
+                break
+        if self.toast.isVisibleTo(self.toast.parentWidget()):
+            self._place_toast(in_sidebar=True)
+            if self._sidebar_need() > self._sidebar_room():
+                self._place_toast(in_sidebar=False)
 
     def _sidebar_room(self) -> int:
         """Height left for steps 1-3 once Print and any message above it have theirs. Worked out from the
