@@ -285,6 +285,12 @@ def _place_pictograms(c: LabelContent, size: LabelSize, avail_h: float,
     return out, cols * (s + PICTO_GAP)
 
 
+def _without_malay_indication(text: str) -> str:
+    from .translate import MALAY_INDICATION
+    marker = " · " + MALAY_INDICATION.split("{", 1)[0]
+    return text.rsplit(marker, 1)[0] if marker in text else text
+
+
 def _is_low_vision_second(c: LabelContent) -> bool:
     return c.layout is Layout.LOW_VISION and any(r == "dose" for r, _ in c.lines)
 
@@ -300,6 +306,11 @@ def layout_label(c: LabelContent, size: LabelSize, tag_style: str = "outline",
         tries.append(without_grid)
     if drop_repeat and _is_low_vision_second(c) and any(r in TAG_ROLES for r, _ in c.lines):
         tries.append(replace(without_grid, lines=[(r, t) for r, t in without_grid.lines if r not in TAG_ROLES]))
+    # last: the small Malay check line loses its "Untuk: ..." (the tag above still says what it's for)
+    short = replace(tries[-1], lines=[(r, _without_malay_indication(t) if r == "instruction_ms" else t)
+                                      for r, t in tries[-1].lines])
+    if short.lines != tries[-1].lines:
+        tries.append(short)
     for k, attempt in enumerate(tries):
         try:
             return replace(_layout(attempt, size), tag_style=tag_style)
@@ -407,8 +418,11 @@ def layout_labels(contents: list[LabelContent], size: LabelSize, tag_style: str 
             at = next((k for k, (r, _) in enumerate(first) if r in ("instruction_ms", "quantity_date")), len(first))
             first[at:at] = notes
             second = [(r, t) for r, t in nxt.lines if r != "notes"]
-            out += [layout_label(replace(c, lines=first), size, tag_style),
-                    layout_label(replace(nxt, lines=second), size, tag_style)]
+            try:
+                out += [layout_label(replace(c, lines=first), size, tag_style),
+                        layout_label(replace(nxt, lines=second), size, tag_style)]
+            except DoesNotFit:  # label 1 has no room for the notes: keep them, drop label 2's repeat
+                out += [layout_label(c, size, tag_style), layout_label(nxt, size, tag_style)]
         i += 2
     return out
 

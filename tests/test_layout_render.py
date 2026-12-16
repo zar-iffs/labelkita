@@ -359,3 +359,44 @@ def test_black_tag_is_filled(qapp, labels, table):
 def test_tag_text_still_extractable_from_pdf(qapp, labels, table, style):
     placed = layout_labels(content(labels, table, Language.CHINESE, Layout.STANDARD), LabelSize.STANDARD_90x60, style)
     assert "糖尿病" in text_of(render_pdf_bytes(placed, LabelSize.STANDARD_90x60))
+
+
+# --- final review fixes (2026-12-16) ---
+VERY_LONG_IND = "Jangkitan saluran kencing dan pencegahan jangkitan berulang selepas pembedahan"
+
+
+def _very_long_table(tmp_path):
+    from labelkita.model import PhraseEntry
+    t = PhraseTable.load(MASTER_PATH, tmp_path / "local.csv")
+    t.add_local(PhraseEntry(kind="indication", key=VERY_LONG_IND, zh="尿路感染及术后预防反复感染",
+                            ta="சிறுநீர் பாதை தொற்று மற்றும் அறுவை சிகிச்சைக்குப் பின் மீண்டும் வரும் தொற்றைத் தடுத்தல்",
+                            plain_ms=VERY_LONG_IND, added_by="test"))
+    return t
+
+
+@pytest.mark.parametrize("med", [1, 3])
+def test_low_vision_pair_drops_repeat_when_moving_notes_overfills_label_one(qapp, tmp_path, med):
+    real = read_phis_pdf(FIX / "phis-real-anon-5-meds.pdf")
+    lab = replace(real[med], indication=VERY_LONG_IND)
+    a, b = layout_labels(build_labels([lab], Language.TAMIL, Layout.LOW_VISION, _very_long_table(tmp_path)),
+                         LabelSize.FISICIEN_80x60)
+    assert "indication" in {t.role for t in a.texts} and "dose" in {t.role for t in b.texts}
+
+
+# With this 79-character indication, v0.1.5 (before the tag) already refused these Tamil 80x60 labels;
+# every other one must print. (Extreme lengths can still refuse: the app then suggests the 9 x 6 cm label.)
+ALREADY_REFUSED_IN_V015 = {(Layout.HEARING, 1), (Layout.HEARING, 2), (Layout.LOW_VISION, 2)}
+
+
+@pytest.mark.parametrize("size", list(LabelSize))
+@pytest.mark.parametrize("layout", list(Layout))
+@pytest.mark.parametrize("lang", [Language.CHINESE, Language.TAMIL])
+def test_very_long_indication_prints_wherever_v015_printed(qapp, tmp_path, lang, layout, size):
+    real = [replace(l, indication=VERY_LONG_IND) for l in read_phis_pdf(FIX / "phis-real-anon-5-meds.pdf")]
+    table = _very_long_table(tmp_path)
+    for k, lab in enumerate(real):
+        contents = build_labels([lab], lang, layout, table)
+        if lang is Language.TAMIL and size is LabelSize.FISICIEN_80x60 and (layout, k) in ALREADY_REFUSED_IN_V015:
+            continue
+        placed = layout_labels(contents, size)
+        assert "indication" in {t.role for t in placed[0].texts}
