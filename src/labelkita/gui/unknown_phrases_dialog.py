@@ -35,7 +35,6 @@ class UnknownPhrasesDialog(QDialog):
             "Never type patient names, IC numbers or other personal details here.")
         intro.setWordWrap(True)  # wraps on small screens instead of widening the dialog past the edge
         intro.setMinimumWidth(420)
-        lay.addWidget(intro)
         box = QGroupBox("Translations")
         grid = QGridLayout(box)
         for col, h in enumerate(["Type", "Malay (from MyPhIS)", "Translation", "Pictograms (optional)"]):
@@ -48,6 +47,7 @@ class UnknownPhrasesDialog(QDialog):
             tr, pics = QLineEdit(), QLineEdit()
             if kind == "template":
                 tr.setPlaceholderText("use {dose} {unit} {tpd}" if "dose" in key else "use {x}")
+                tr.setMinimumWidth(tr.fontMetrics().horizontalAdvance(tr.placeholderText()) + 30)
             existing = table.lookup(kind, key)
             if existing:
                 pics.setText(", ".join(existing.pictograms))
@@ -58,9 +58,12 @@ class UnknownPhrasesDialog(QDialog):
         # a PDF can have many new words: the list scrolls, so the name box and Save always stay on screen
         scroll = QScrollArea(); scroll.setObjectName("DialogScroll"); scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        # on a very narrow screen the table scrolls sideways rather than being cut off
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         host = QWidget(); host.setObjectName("DialogHost")
-        hv = QVBoxLayout(host); hv.setContentsMargins(0, 0, 8, 0); hv.addWidget(box); hv.addStretch()
+        hv = QVBoxLayout(host); hv.setContentsMargins(0, 0, 8, 0)
+        # the intro scrolls with the list: on a short screen a fixed intro would be squeezed and cut off
+        hv.addWidget(intro); hv.addWidget(box); hv.addStretch()
         scroll.setWidget(host)
         self._scroll = scroll
         lay.addWidget(scroll, 1)

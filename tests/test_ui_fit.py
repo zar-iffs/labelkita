@@ -10,8 +10,8 @@ from PySide6.QtWidgets import QLabel, QPushButton, QScrollArea, QVBoxLayout, QWi
 from labelkita.gui import fitcheck, theme
 
 ROOT = Path(__file__).resolve().parents[1]
-SCREENS = ["1366x768", "1920x1080"]
-SCALES = ["1", "1.25", "1.5"]  # Windows display scaling 100%, 125%, 150%
+SCREENS = ["1280x720", "1366x768", "1600x900", "1920x1080"]
+SCALES = ["1", "1.25", "1.5", "1.75", "2"]  # Windows display scaling 100% to 200%
 
 
 @pytest.mark.parametrize("skin", list(theme.SKINS))
@@ -70,3 +70,25 @@ def test_every_window_and_dialog_fits(screen, scale):
     r = subprocess.run([sys.executable, str(ROOT / "scripts" / "check_ui_fit.py"), "--screen", screen,
                         "--scale", scale], capture_output=True, text=True, timeout=600)
     assert r.returncode == 0, "Text is cut off:\n" + r.stdout[-6000:] + r.stderr[-2000:]
+
+
+def test_checker_counts_the_windows_title_bar(qtbot):
+    # v0.1.6: Import USP was 448 tall on a 464 screen, "fitted", and its buttons went under the taskbar
+    w = QWidget(); qtbot.addWidget(w); w.setWindowTitle("Tall dialog")
+    w.show()
+    avail = w.screen().availableGeometry()
+    w.resize(200, avail.height() - fitcheck.TITLE_BAR // 2); qtbot.wait(10)
+    assert any("title bar" in p for p in fitcheck.problems(w))
+    w.resize(200, avail.height() - fitcheck.TITLE_BAR - 4); qtbot.wait(10)
+    assert not any("title bar" in p for p in fitcheck.problems(w))
+
+
+def test_usp_notice_fits_a_short_screen_and_keeps_its_buttons(qtbot):
+    from labelkita.gui.usp_notice_dialog import UspNoticeDialog
+    url = "https://www.usp.org/health-quality-safety/usp-pictograms"
+    d = UspNoticeDialog(("Step one. " * 40 + url + "\n") * 6, url); qtbot.addWidget(d)
+    d.show(); qtbot.wait(10)
+    avail = d.screen().availableGeometry()
+    assert d.height() + fitcheck.TITLE_BAR <= avail.height()
+    assert d.accept_button.isVisible() and d.accept_button.mapTo(d, d.accept_button.rect().bottomLeft()).y() <= d.height()
+    assert fitcheck.problems(d) == []

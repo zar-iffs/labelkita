@@ -8,44 +8,86 @@ from ..layout import FONT_DIR
 DEFAULT_SKIN = "glass"
 
 SKINS: dict[str, dict[str, str]] = {
-    # soft blue-to-lilac backdrop, frosted white cards, indigo accent
+    # calm indigo: pale, soft backdrop, near-opaque white cards, indigo accent (text/icons AA or better)
     "glass": dict(
-        TEXT="#1C223E", MUTED="#50587A", HINT="#828AA5",
-        ACCENT="#5856D6", ACCENT_DARK="#403EB4", ACCENT_HOVER="#6C6AE6", ACCENT_LIGHT="#8C7CFF",
-        ACCENT_LIGHT_HOVER="#9D90FF", ACCENT_DISABLED="rgba(88, 86, 214, 0.35)",
-        ACCENT_TINT="rgba(236, 236, 255, 0.85)",
-        CARD="rgba(255, 255, 255, 0.60)", CARD_BORDER="rgba(255, 255, 255, 0.85)",
-        SOFT="rgba(255, 255, 255, 0.62)", HOVER="rgba(255, 255, 255, 0.85)",
-        DASH="#A9B0E0", OPTION_HOVER_BORDER="#A0A8DC", LINE="#CED4F0",
-        INPUT="rgba(251, 251, 255, 0.95)", TICK_BG="rgba(255, 255, 255, 0.9)",
-        ICON_BORDER="rgba(255, 255, 255, 0.55)", TOOLTIP="white",
-        SCROLL="rgba(80, 88, 122, 0.35)",
-        OK_BG="rgba(220, 247, 232, 0.9)", OK="#14874E",
-        ERR_BG="rgba(255, 233, 237, 0.95)", ERR="#C4243C",
-        WARN_BG="rgba(255, 243, 214, 0.95)", WARN="#8A5200", WARN_BORDER="rgba(240, 200, 120, 0.8)",
-        GRADIENT="qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #BCD6FF, stop:0.55 #DCD6FB, stop:1 #EED4FA)",
-        SHADOW="64, 62, 180, 90", CARD_SHADOW="40, 44, 110, 45",
-        TOAST_BG="#F6F6FF", TOAST_OK_BG="#E6F8EE", TOAST_ERR_BG="#FFEEF1", TOAST_WARN_BG="#FFF5DC",
+        TEXT="#1C2140",
+        ICON_FG="#FFFFFF",
+        MUTED="#464D6E",
+        HINT="#5F6685",
+        ACCENT="#5451C8",
+        ACCENT_DARK="#4542A4",
+        ACCENT_HOVER="#6966CF",
+        ACCENT_LIGHT="#6360D2",
+        ACCENT_LIGHT_HOVER="#716DDC",
+        ACCENT_LINK="#5451C8",
+        ACCENT_DISABLED="rgba(84, 81, 200, 0.35)",
+        ACCENT_TINT="rgba(234, 234, 248, 0.9)",
+        CARD="rgba(255, 255, 255, 0.72)",
+        CARD_BORDER="rgba(255, 255, 255, 0.9)",
+        SOFT="rgba(255, 255, 255, 0.76)",
+        HOVER="rgba(255, 255, 255, 0.92)",
+        DASH="#A8AECA",
+        OPTION_HOVER_BORDER="#9BA1BD",
+        LINE="#C9CEE8",
+        INPUT="rgba(255, 255, 255, 0.96)",
+        TICK_BG="rgba(255, 255, 255, 0.95)",
+        ICON_BORDER="rgba(255, 255, 255, 0.55)",
+        TOOLTIP="white",
+        SCROLL="rgba(70, 77, 110, 0.35)",
+        OK_BG="rgba(220, 247, 232, 0.9)",
+        OK="#14784A",
+        ERR_BG="rgba(255, 233, 237, 0.95)",
+        ERR="#B42036",
+        WARN_BG="rgba(255, 243, 214, 0.95)",
+        WARN="#7A4A00",
+        WARN_BORDER="rgba(230, 195, 120, 0.8)",
+        GRADIENT="qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #E3E9F8, stop:0.55 #E9E7F7, stop:1 #F0E9F6)",
+        SHADOW="40, 50, 80, 55",
+        CARD_SHADOW="30, 40, 70, 30",
+        TOAST_BG="#F8F8FD",
+        TOAST_OK_BG="#E6F8EE",
+        TOAST_ERR_BG="#FFEEF1",
+        TOAST_WARN_BG="#FFF5DC",
     ),
-    # deep navy-to-plum backdrop, smoked glass cards, brighter indigo accent
     "dark": dict(
-        TEXT="#ECEEFF", MUTED="#AEB4DA", HINT="#7D85AD",
-        ACCENT="#6E6AF5", ACCENT_DARK="#5552D8", ACCENT_HOVER="#8783FF", ACCENT_LIGHT="#9C8CFF",
-        ACCENT_LIGHT_HOVER="#ADA0FF", ACCENT_DISABLED="rgba(110, 106, 245, 0.30)",
-        ACCENT_TINT="rgba(124, 120, 255, 0.20)",
-        CARD="rgba(255, 255, 255, 0.07)", CARD_BORDER="rgba(255, 255, 255, 0.14)",
-        SOFT="rgba(255, 255, 255, 0.06)", HOVER="rgba(255, 255, 255, 0.12)",
-        DASH="rgba(174, 180, 218, 0.45)", OPTION_HOVER_BORDER="rgba(174, 180, 218, 0.6)",
-        LINE="rgba(255, 255, 255, 0.18)",
-        INPUT="rgba(255, 255, 255, 0.08)", TICK_BG="rgba(255, 255, 255, 0.10)",
-        ICON_BORDER="rgba(255, 255, 255, 0.22)", TOOLTIP="#23264A",
-        SCROLL="rgba(174, 180, 218, 0.35)",
-        OK_BG="rgba(40, 160, 100, 0.20)", OK="#7BE0A8",
-        ERR_BG="rgba(230, 60, 90, 0.20)", ERR="#FF9AAB",
-        WARN_BG="rgba(240, 170, 60, 0.18)", WARN="#FFD08A", WARN_BORDER="rgba(240, 180, 90, 0.45)",
-        GRADIENT="qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0E1433, stop:0.55 #1E1A4A, stop:1 #3A1D55)",
-        SHADOW="0, 0, 0, 120", CARD_SHADOW="0, 0, 0, 110",
-        TOAST_BG="#262A52", TOAST_OK_BG="#1D3A45", TOAST_ERR_BG="#41213F", TOAST_WARN_BG="#3E3138",
+        TEXT="#F7F8FF",
+        ICON_FG="#FFFFFF",
+        MUTED="#CDD1EC",
+        HINT="#A0A6CE",
+        ACCENT="#5A56DC",
+        ACCENT_DARK="#4A47B4",
+        ACCENT_HOVER="#6A67E0",
+        ACCENT_LIGHT="#6864E4",
+        ACCENT_LIGHT_HOVER="#7773EC",
+        ACCENT_LINK="#B7B0FF",
+        ACCENT_DISABLED="rgba(90, 86, 220, 0.3)",
+        ACCENT_TINT="rgba(183, 176, 255, 0.16)",
+        CARD="rgba(255, 255, 255, 0.06)",
+        CARD_BORDER="rgba(255, 255, 255, 0.11)",
+        SOFT="rgba(255, 255, 255, 0.06)",
+        HOVER="rgba(255, 255, 255, 0.11)",
+        DASH="rgba(205, 209, 236, 0.45)",
+        OPTION_HOVER_BORDER="rgba(205, 209, 236, 0.6)",
+        LINE="rgba(255, 255, 255, 0.16)",
+        INPUT="rgba(255, 255, 255, 0.07)",
+        TICK_BG="rgba(255, 255, 255, 0.09)",
+        ICON_BORDER="rgba(255, 255, 255, 0.18)",
+        TOOLTIP="#262A52",
+        SCROLL="rgba(205, 209, 236, 0.35)",
+        OK_BG="rgba(40, 160, 100, 0.20)",
+        OK="#7BE0A8",
+        ERR_BG="rgba(230, 60, 90, 0.20)",
+        ERR="#FF9AAB",
+        WARN_BG="rgba(240, 170, 60, 0.18)",
+        WARN="#FFD08A",
+        WARN_BORDER="rgba(240, 180, 90, 0.45)",
+        GRADIENT="qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0C0F20, stop:0.55 #111329, stop:1 #171329)",
+        SHADOW="0, 0, 0, 120",
+        CARD_SHADOW="0, 0, 0, 100",
+        TOAST_BG="#292B3E",
+        TOAST_OK_BG="#1D3A33",
+        TOAST_ERR_BG="#3E2230",
+        TOAST_WARN_BG="#3B3226",
     ),
 }
 
@@ -57,7 +99,7 @@ SKIN_NAMES = {"glass": "Light glass", "dark": "Dark glass"}
 # button "I accept, choose the zip"). tests/test_ui_fit.py checks this rule.
 _TEMPLATE = """
 * {{ color: {TEXT}; }}
-QWidget#Root, QDialog {{ background: {GRADIENT}; }}
+QWidget#Root, QScrollArea#RootScroll, QDialog {{ background: {GRADIENT}; }}
 QFrame#Glass {{ background: {CARD}; border: 1px solid {CARD_BORDER}; border-radius: 18px; }}
 QLabel {{ background: transparent; }}
 
@@ -182,8 +224,6 @@ _current = DEFAULT_SKIN
 
 def colors(skin: str | None = None) -> dict[str, str]:
     c = dict(SKINS[skin or _current])
-    # links sit on the card, so on dark glass they need the lighter accent to stay readable
-    c["ACCENT_LINK"] = c["ACCENT_LIGHT_HOVER"] if (skin or _current) == "dark" else c["ACCENT"]
     return c
 
 
