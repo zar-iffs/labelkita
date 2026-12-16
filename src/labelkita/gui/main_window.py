@@ -981,10 +981,15 @@ class MainWindow(QMainWindow):
     def _toast_reserve(self) -> int:
         """Room kept free above Print for a two-line message, so a message can come and go there without
         anything above it moving."""
-        lab = self.toast.label
-        lab.ensurePolished()
+        if not hasattr(self, "_toast_probe"):
+            # measured like the real message text (same style), as fonts measure lines differently per system
+            self._toast_probe = QLabel("Two\nlines", self.toast); self._toast_probe.setObjectName("Status")
+            self._toast_probe.hide()
+        self._toast_probe.ensurePolished()
         m = self.toast.layout().contentsMargins()
-        return 2 * lab.fontMetrics().lineSpacing() + m.top() + m.bottom() + 2 + self._bottom.spacing()
+        text_h = max(self._toast_probe.sizeHint().height(), self.toast.close_button.height())
+        frame = self.toast.frameWidth() * 2 or 2  # the 1 px border from the stylesheet
+        return text_h + m.top() + m.bottom() + frame + 2 + self._bottom.spacing()  # + 2 to spare
 
     def _spread_out(self, spare: int, level: int = 0) -> None:
         """Share the sidebar's spare room among its parts (see SPREAD_CAPS), so a tall window has no large
