@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import re
 
-from .dose_grid import ROLE as GRID_ROLE, TIMES, dose_grid
+from .dose_grid import DEFAULT_RULE, ROLE as GRID_ROLE, TIMES, dose_grid
 from .instruction import parse_instruction
 from .model import Language, LabelContent, Layout, PhisLabel, PhraseEntry, UnknownPhrases
 from .phrases import PhraseTable, norm
@@ -137,6 +137,13 @@ class _Collector:
     def _draw_name(self, name: str) -> str | None:
         return usp.usp_name(name) if self.use_usp else name
 
+    def our_names(self) -> list[str]:
+        """LabelKita's own pictogram names for what this label says (before any USP swap)."""
+        out: list[str] = []
+        for e in self.used:
+            out.extend(n for n, _ in self._tokens(e) if n not in out)
+        return out
+
     def pictograms(self) -> tuple[list[str], dict[str, str]]:
         """Pictogram names in order of use, and the caption to print under each one that has one."""
         out: list[str] = []
@@ -218,6 +225,27 @@ def _malay_dose(label: PhisLabel, table: PhraseTable) -> str:
     return label.dose_line
 
 
+def _usp_schedule(slots, ours: list[str], pics: list[str]) -> list[str]:
+    """In USP mode, show USP's "Take n times a day" pictogram where LabelKita would draw its dose
+    grid with the usual times (2, 3 or 4 times a day); it then also stands for "take with meals"
+    (its "with meals" version) and for the morning and bedtime pictograms it shows."""
+    cells = dose_grid(slots.dose, slots.unit, slots.times_per_day, ours)
+    if not cells:
+        return pics
+    n = int(slots.times_per_day)
+    times = tuple(t for t, v in zip(TIMES, cells.split("|")) if v)
+    if times != DEFAULT_RULE.get(n):
+        return pics  # unusual times: USP's grids would show the wrong ones
+    with_meals = "with_food" in ours
+    name = usp.schedule_name(n, with_meals)
+    if name is None:
+        return pics
+    said = {usp.usp_name(t) for t in TIMES}
+    if with_meals and name[len(usp.PREFIX):] == usp.SCHEDULE_WITH_MEALS[n]:
+        said.add(usp.usp_name("with_food"))
+    return [name] + [p for p in pics if p not in said]
+
+
 def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
          missing: list, use_usp: bool = False,
          malay_indications: frozenset[str] = frozenset()) -> list[LabelContent]:
@@ -258,8 +286,11 @@ def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
     drug = ("drug", label.drug)
     pics, captions = c.pictograms()
     slots = parse_instruction([label.dose_line])
-    # the dose grid is LabelKita's own drawing, so never on a USP label (no mixing)
-    grid = "" if c.use_usp else dose_grid(slots.dose, slots.unit, slots.times_per_day, pics)
+    if c.use_usp:  # the dose grid is LabelKita's own drawing, so never on a USP label (no mixing)
+        grid = ""
+        pics = _usp_schedule(slots, c.our_names(), pics)
+    else:
+        grid = dose_grid(slots.dose, slots.unit, slots.times_per_day, pics)
     if grid:  # the grid shows the times, so the separate time-of-day pictograms go
         pics = [p for p in pics if p not in TIMES]
     how = ([("dose", dose)] + ([(GRID_ROLE, grid)] if grid else [])

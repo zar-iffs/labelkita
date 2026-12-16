@@ -234,3 +234,49 @@ def test_usp_notice_gives_the_real_steps(home, tmp_path, qtbot):
     assert usp.LICENCE_URL in text
     for step in ("Fill in the form", "emails you the download links", "GIF zip", "Come back here"):
         assert step in text
+
+
+def _pred(real, dose_line, how_to_use=""):
+    from dataclasses import replace
+    return replace(real[1], dose_line=dose_line, how_to_use=how_to_use, notes="")
+
+
+def _all_with_schedules():
+    return all_usp_gifs() + [f"pictogif/{n}.GIF" for n in (*usp.SCHEDULE.values(), *usp.SCHEDULE_WITH_MEALS.values())]
+
+
+@pytest.mark.parametrize("tpd, number", [("2", "04"), ("3", "16"), ("4", "15")])
+def test_usp_shows_times_a_day_where_our_dose_grid_would(home, tmp_path, real, tpd, number):
+    """USP's "Take n times a day" stands in for our dose grid (which is never on a USP label)."""
+    usp.import_zip(make_zip(tmp_path / "p.zip", _all_with_schedules()))
+    master = PhraseTable.load(MASTER_PATH, None)
+    [c] = build_labels([_pred(real, f"Ambil 1 biji {tpd} kali sehari", "Sila ambil ubat SELEPAS makan")],
+                       Language.CHINESE, Layout.STANDARD, master, "usp")
+    assert c.pictograms == [f"usp:{number}"]
+    assert "饭后服用" in dict(c.lines)["instruction"]  # USP has no plain "after meals": words stay
+
+
+@pytest.mark.parametrize("tpd, number", [("2", "03"), ("3", "14"), ("4", "13")])
+def test_usp_times_a_day_with_meals_replaces_take_with_meals(home, tmp_path, real, tpd, number):
+    usp.import_zip(make_zip(tmp_path / "p.zip", _all_with_schedules()))
+    master = PhraseTable.load(MASTER_PATH, None)
+    [c] = build_labels([_pred(real, f"Ambil 1 biji {tpd} kali sehari", "bersama makanan")],
+                       Language.CHINESE, Layout.STANDARD, master, "usp")
+    assert c.pictograms == [f"usp:{number}"]
+
+
+def test_usp_times_a_day_never_for_once_a_day_as_needed_or_non_tablets(home, tmp_path, real):
+    usp.import_zip(make_zip(tmp_path / "p.zip", _all_with_schedules()))
+    master = PhraseTable.load(MASTER_PATH, None)
+    for label in (_pred(real, "Ambil 1 biji 1 Kali Sehari"),          # USP has no "once a day"
+                  _pred(real, "Ambil 1 biji 2 kali sehari, bila perlu"),
+                  real[3]):                                           # ear drops 3 times a day
+        [c] = build_labels([label], Language.CHINESE, Layout.STANDARD, master, "usp")
+        assert not set(c.pictograms) & {f"usp:{n}" for n in (*usp.SCHEDULE.values(), *usp.SCHEDULE_WITH_MEALS.values())}
+
+
+def test_usp_times_a_day_needs_its_gif(home, tmp_path, real):
+    usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs()))  # older import without 04
+    [c] = build_labels([_pred(real, "Ambil 1 biji 2 kali sehari", "bersama makanan")],
+                       Language.CHINESE, Layout.STANDARD, PhraseTable.load(MASTER_PATH, None), "usp")
+    assert c.pictograms == ["usp:18"]
