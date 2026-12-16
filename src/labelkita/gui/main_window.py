@@ -7,8 +7,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QKeySequence, QPixmap, QShortcut
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QPixmap, QShortcut
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (QApplication, QBoxLayout, QButtonGroup, QCheckBox, QFileDialog, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
                                QGridLayout, QMainWindow, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
@@ -25,11 +25,26 @@ from .icons import icon
 from .logo import logo_icon, logo_pixmap
 from .unknown_phrases_dialog import UnknownPhrasesDialog
 
+# A 4th field "soon" = shown, but can't be chosen yet.
 LANGS = [(Language.CHINESE, "中文", "Chinese"), (Language.TAMIL, "தமிழ்", "Tamil"),
-         (Language.SEMAI, "Semai", "Orang Asli")]
+         (Language.SEMAI, "Semai", "Coming soon", "soon")]  # no Semai phrase list yet
 LAYOUTS = [(Layout.STANDARD, "Standard", "Same label, translated"),
            (Layout.LOW_VISION, "Low vision", "Large print, 2 labels per medicine"),
            (Layout.HEARING, "Hearing impaired", "Pictures and short wording")]
+# Blind patients (and deaf patients who use sign language) are sent to KKM's LUMOKU site, which makes QR
+# labels (LUMOKU 2.0: QR to a Malaysian Sign Language video). Only the plain address is opened: nothing
+# about the patient is put in it or sent, so patient data stays on this computer.
+LUMOKU_URL = "https://label.idqumc.com/"
+LUMOKU_LINK = "Blind or sign language? LUMOKU ↗"
+LUMOKU_TIP = ("For blind patients, or deaf patients who use sign language: opens KKM's LUMOKU website in "
+              "your browser to make a QR label. No patient details are sent.")
+LUMOKU_OPENED = ("Opened LUMOKU in your web browser. No patient details were sent; enter the medicines "
+                 "there by hand.")
+
+
+def choosable(items) -> list:
+    """The values that can be chosen now (leaves out "coming soon")."""
+    return [v for v, *rest in items if len(rest) < 3]
 PICTO_SETS = [("ours", "LabelKita", ""), ("usp", "USP", "")]
 TAG_STYLES = [("outline", "Outline", ""), ("black", "Black", "")]  # how "what it's for" is printed
 USP_NOTICE = (
@@ -249,7 +264,7 @@ class OptionGroup(QWidget):
             lay.setSpacing(6)
         self._group = QButtonGroup(self)
         self._group.setExclusive(True)
-        for i, (_, title, sub) in enumerate(items):
+        for i, (_, title, sub, *kind) in enumerate(items):
             if self.style_kind == "segmented":
                 b = QPushButton(title)
                 b.setObjectName("Segment")
@@ -259,6 +274,9 @@ class OptionGroup(QWidget):
                 b = OptionCard(title, sub)
             b.setCheckable(True)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
+            if kind == ["soon"]:  # shown so people know it is planned, but it can't be chosen yet
+                b.setEnabled(False)
+                b.setToolTip(f"{title}: coming soon. Its phrase list isn't ready yet.")
             b.setSizePolicy(QSizePolicy.Policy.Expanding,
                             QSizePolicy.Policy.Fixed)
             self._group.addButton(b, i)
@@ -486,7 +504,12 @@ class MainWindow(QMainWindow):
         self.lang_box = OptionGroup(LANGS, style="tiles")
         sv.addWidget(self.lang_box)
         sv.addSpacing(SECTION_GAP)
-        sv.addWidget(_step("3", "Choose a layout"))
+        # blind / sign language: a link beside the heading (a 4th tile doesn't fit across, and this adds no height)
+        self.lumoku_link = QPushButton(LUMOKU_LINK); self.lumoku_link.setObjectName("SmallLink")
+        self.lumoku_link.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.lumoku_link.setToolTip(LUMOKU_TIP)
+        self.lumoku_link.clicked.connect(self.open_lumoku)
+        sv.addWidget(_step("3", "Choose a layout", self.lumoku_link))
         self.layout_box = OptionGroup([(v, t, "") for v, t, _ in LAYOUTS], style="tiles")  # note below
         sv.addWidget(self.layout_box)
         self.layout_note = QLabel(""); self.layout_note.setObjectName("TileNote")
@@ -772,6 +795,11 @@ class MainWindow(QMainWindow):
         self.close_button.hide()
         self.toast.show_message("", "")
         self.message.setText(EMPTY_TEXT)
+
+    def open_lumoku(self) -> None:
+        """Open KKM's LUMOKU site in the browser. Only the plain address: no patient details go into it."""
+        QDesktopServices.openUrl(QUrl(LUMOKU_URL))
+        self._status(LUMOKU_OPENED, "ok")
 
     def set_choice(self, lang: Language, layout: Layout) -> None:
         self.lang_box.blockSignals(True); self.layout_box.blockSignals(True)

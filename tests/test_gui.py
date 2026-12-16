@@ -1,6 +1,7 @@
 import shutil
 
 import pytest
+from PySide6.QtCore import Qt
 
 from labelkita.gui.main_window import MainWindow
 from labelkita.model import Language, Layout
@@ -677,3 +678,27 @@ def test_new_pdf_forgets_malay_for_now(win, make_pdf):
     win.open_pdf(pdf)
     assert win.unknown_dialog is not None and win.unknown_dialog.items() == [("indication", "Sakit gigi")]
     assert not win.print_button.isEnabled()
+
+
+def test_semai_is_shown_as_coming_soon_and_cannot_be_chosen(win, qtbot):
+    from labelkita.gui.main_window import LANGS, choosable
+    assert Language.SEMAI not in choosable(LANGS)
+    tile = win.lang_box._group.button([l for l, *_ in LANGS].index(Language.SEMAI))
+    assert not tile.isEnabled() and tile.sub_label.text() == "Coming soon"
+    win.show(); qtbot.wait(30)
+    qtbot.mouseClick(tile, Qt.MouseButton.LeftButton)
+    assert win.lang_box.currentData() is Language.CHINESE
+
+
+def test_lumoku_link_opens_the_plain_site_and_keeps_the_labels(win, qtbot, monkeypatch):
+    from labelkita.gui import main_window as mw
+    opened = []
+    monkeypatch.setattr(mw.QDesktopServices, "openUrl", lambda url: opened.append(url.toString()))
+    win.show()
+    win.open_pdf(FIX / "sample-3-meds.pdf")
+    win.set_choice(Language.CHINESE, Layout.LOW_VISION)
+    assert win.lumoku_link.isVisible()
+    qtbot.mouseClick(win.lumoku_link, Qt.MouseButton.LeftButton)
+    assert opened == ["https://label.idqumc.com/"]  # the plain address: no patient data in it
+    assert win.layout_box.currentData() is Layout.LOW_VISION and win.preview_count() == 6
+    assert "No patient details" in win.message.text()

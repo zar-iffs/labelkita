@@ -1,6 +1,6 @@
 """Opens every LabelKita window and dialog off screen and fails if any text is cut off.
 
-Runs each window in both skins, with Chinese, Tamil and Semai chosen (their words appear in the app),
+Runs each window in both skins, with every language that can be chosen (their words appear in the app),
 on a simulated screen and Windows display scaling. One run = one screen and one scaling, because Qt
 fixes those when the app starts; tests/test_ui_fit.py and the release workflow run the whole matrix:
 
@@ -63,7 +63,7 @@ def main(argv=None) -> int:
     from labelkita.gui.about_dialog import AboutDialog
     from labelkita.gui.contribute_dialog import ContributeDialog
     from labelkita.gui.help_dialog import HelpDialog
-    from labelkita.gui.main_window import LANGS, LAYOUTS, SIZES
+    from labelkita.gui.main_window import LANGS, LAYOUTS, SIZES, choosable
     from labelkita.gui.unknown_phrases_dialog import UnknownPhrasesDialog
     from labelkita.layout import LabelSize
     from labelkita.model import Language, Layout
@@ -105,8 +105,8 @@ def main(argv=None) -> int:
         print(f"{tag} {skin}: sidebar " + (f"scrolls by {sb.maximum()} px" if sb.maximum() else "fits without scrolling")
               + f" (compact level {win._compact})", file=sys.stderr)
         win.open_pdf(FIXTURE)
-        for lang, *_ in LANGS:
-            for lay, *_ in LAYOUTS:
+        for lang in choosable(LANGS):
+            for lay in choosable(LAYOUTS):
                 win.set_choice(lang, lay)
                 if win.unknown_dialog is not None and win.unknown_dialog.isVisible():
                     check(win.unknown_dialog, f"new wording dialog ({lang.name}, {lay.name})")
