@@ -12,7 +12,9 @@ as kind "caption" in the selected language.
 
 With the USP pictogram set chosen, each of our pictograms is swapped for its USP
 equivalent (see usp.py) and ones USP lacks are left off: USP and LabelKita pictograms are
-never mixed. A "-" entry whose pictograms USP cannot show prints words instead: its
+never mixed. A kind "usp_pictograms" row names the USP pictograms for a MyPhIS wording in
+USP mode, including ones LabelKita has no drawing of its own for (usp.USP_ONLY).
+A "-" entry whose pictograms the chosen set cannot show prints words instead: its
 kind "usp_words" entry in the selected language, else its plain Malay wording.
 
 Left off every new label to make room: the reference number (MRN), the department,
@@ -43,7 +45,8 @@ _COLON = {Language.CHINESE: "："}
 # Malay wording used when the table has no plain_ms template (Malay is the source, so this is not a guess).
 _MALAY_TEMPLATES = {"dose_line": "{dose} {unit}, {tpd} kali sehari", "dose_line_no_freq": "{dose} {unit}"}
 MALAY_INDICATION = "Untuk: {x}"  # the indication in MyPhIS's own Malay words, in the check line
-OMIT_KIND = "omit"  # a MyPhIS sentence that is left off every label
+OMIT_KIND = "omit"
+USP_PICTOGRAMS_KIND = "usp_pictograms"  # which USP pictograms show a MyPhIS wording in USP mode  # a MyPhIS sentence that is left off every label
 
 
 def omitted(table: PhraseTable, text: str) -> bool:
@@ -99,8 +102,8 @@ class _Collector:
         text = e.text_for(self.lang) if e else ""
         if e and text.strip() == OMIT:
             self.used.append(e)  # no words in this language; its pictograms say it
-            if self.use_usp and any(self._draw_name(n) is None for n, _ in self._tokens(e)):
-                return self._usp_words(key, e)  # USP cannot show it: words instead
+            if any(self._draw_name(n) is None for n, _ in self._picto_tokens(e)):
+                return self._usp_words(key, e)  # this set cannot show it: words instead
             return ""
         if e and text:
             self.used.append(e)
@@ -134,8 +137,22 @@ class _Collector:
                 out.append((m["name"].strip(), (m["caption"] or "").strip()))
         return out
 
+    def _picto_tokens(self, e: PhraseEntry) -> list[tuple[str, str]]:
+        """The pictograms to show for an entry. In USP mode a kind "usp_pictograms" row for the
+        same MyPhIS wording, if there is one, says which USP pictograms show it instead (a
+        separate kind, so older app versions that download this phrase list ignore it)."""
+        if self.use_usp and e.kind != USP_PICTOGRAMS_KIND:
+            row = self.table.lookup(USP_PICTOGRAMS_KIND, e.key)
+            if row is not None and row.pictograms:
+                return self._tokens(row)
+        return self._tokens(e)
+
     def _draw_name(self, name: str) -> str | None:
-        return usp.usp_name(name) if self.use_usp else name
+        """What to draw for a pictogram name in the chosen set; None when that set has none
+        (a USP-only name is never drawn with our set)."""
+        if self.use_usp:
+            return usp.usp_name(name)
+        return None if name in usp.USP_ONLY else name
 
     def our_names(self) -> list[str]:
         """LabelKita's own pictogram names for what this label says (before any USP swap)."""
@@ -149,7 +166,7 @@ class _Collector:
         out: list[str] = []
         captions: dict[str, str] = {}
         for e in list(self.used):
-            for name, cap in self._tokens(e):
+            for name, cap in self._picto_tokens(e):
                 name = self._draw_name(name)
                 if name is None:
                     continue  # USP has no such pictogram: words only

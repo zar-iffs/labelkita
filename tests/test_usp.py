@@ -178,7 +178,7 @@ def test_usp_words_fall_back_to_plain_malay_when_missing(home, tmp_path, real):
 def test_our_set_still_prints_no_words_for_injection_timing(home, tmp_path, real):
     usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs()))
     [c] = build_labels([real[0]], Language.CHINESE, Layout.STANDARD, PhraseTable.load(MASTER_PATH, None))
-    assert "notes" not in dict(c.lines)
+    assert dict(c.lines)["notes"] == "不可冷冻"  # only "don't freeze" (no pictogram of ours), not the timing
 
 
 def test_usp_labels_have_no_dose_grid(home, tmp_path):
@@ -280,3 +280,34 @@ def test_usp_times_a_day_needs_its_gif(home, tmp_path, real):
     [c] = build_labels([_pred(real, "Ambil 1 biji 2 kali sehari", "bersama makanan")],
                        Language.CHINESE, Layout.STANDARD, PhraseTable.load(MASTER_PATH, None), "usp")
     assert c.pictograms == ["usp:18"]
+
+
+def test_do_not_freeze_shows_usp_51_in_usp_mode_and_words_in_both(home, tmp_path, real):
+    usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs() + ["pictogif/51.GIF"]))
+    master = PhraseTable.load(MASTER_PATH, None)
+    [c] = build_labels([real[0]], Language.CHINESE, Layout.STANDARD, master, "usp")
+    assert c.pictograms == ["usp:61", "usp:20", "usp:51"]
+    assert "不可冷冻" in dict(c.lines)["notes"]
+    [ours] = build_labels([real[0]], Language.CHINESE, Layout.STANDARD, master)
+    assert ours.pictograms == ["inject_under_skin", "before_food_30min", "refrigerate"]  # no USP in our set
+    assert "不可冷冻" in dict(ours.lines)["notes"]
+    [ta] = build_labels([real[0]], Language.TAMIL, Layout.STANDARD, master, "usp")
+    assert "உறைய வைக்க வேண்டாம்" in dict(ta.lines)["notes"]
+
+
+def test_usp_only_names_are_never_drawn_with_our_set(home, tmp_path, real):
+    """Even if a phrase names a USP-only pictogram in its own Pictograms column."""
+    lines = MASTER_PATH.read_text(encoding="utf-8").splitlines()
+    lines = [l.replace("phrase,Jangan Dibekukan,-,-,,jangan bekukan,,", "phrase,Jangan Dibekukan,-,-,,jangan bekukan,do_not_freeze,")
+             .replace("phrase,Jangan Dibekukan,不可冷冻,உறைய வைக்க வேண்டாம்,,jangan bekukan,,", "phrase,Jangan Dibekukan,-,-,,jangan bekukan,do_not_freeze,")
+             for l in lines]
+    p = tmp_path / "t.csv"
+    p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    [c] = build_labels([real[0]], Language.CHINESE, Layout.STANDARD, PhraseTable.load(p, None))
+    assert "do_not_freeze" not in c.pictograms
+    assert "jangan bekukan" in dict(c.lines)["notes"]  # "-" but nothing to show it: words instead
+
+
+def test_usp_only_names_do_not_clash_with_ours():
+    assert not set(usp.USP_ONLY) & set(usp.USP_MAP)
+    assert not set(usp.USP_ONLY.values()) & set(usp.USP_MAP.values())

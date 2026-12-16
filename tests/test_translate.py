@@ -187,8 +187,10 @@ def test_real_labels_translate_with_shipped_phrase_list(real, master, lang, layo
 def test_real_insulin_label_in_chinese(real, master):
     [c] = build_labels([real[0]], Language.CHINESE, Layout.STANDARD, master)
     assert ("dose", "注射：每次1单位，每天2次") in c.lines
-    # under the skin / 30 min before food / fridge / don't freeze: pictograms, no words
-    assert {r for r, _ in c.lines}.isdisjoint({"instruction", "notes"})
+    # under the skin / 30 min before food / fridge: pictograms, no words; our set has no
+    # "don't freeze" pictogram, so that one is in words
+    assert "instruction" not in {r for r, _ in c.lines}
+    assert ("notes", "不可冷冻") in c.lines
     assert c.pictograms == ["inject_under_skin", "before_food_30min", "refrigerate"]
     assert c.captions == {"before_food_30min": "30分钟", "refrigerate": "2-8°C"}
     ms = dict(c.lines)["instruction_ms"]  # the Malay original keeps everything for checking
@@ -219,7 +221,8 @@ def test_real_as_needed_suppository_is_not_told_to_swallow(real, master):
 
 def test_real_low_vision_second_label_is_only_how_to_take(real, master):
     a, b = build_labels([real[0]], Language.TAMIL, Layout.LOW_VISION, master)
-    assert {r for r, _ in b.lines} == {"patient", "drug", "indication", "dose"}  # small repeat of what it's for
+    assert {r for r, _ in b.lines} == {"patient", "drug", "indication", "dose", "notes"}  # small repeat of what it's for
+    assert ("notes", "உறைய வைக்க வேண்டாம்") in b.lines  # don't freeze: no pictogram of ours
     assert b.captions == {"before_food_30min": "30 நிமிடம்", "refrigerate": "2-8°C"}
     assert {"instruction_ms", "quantity_date", "warning", "indication"} <= {r for r, _ in a.lines}
 

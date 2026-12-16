@@ -43,6 +43,45 @@ USP_MAP: dict[str, str] = {
     "refrigerate": "20",        # Store in refrigerator
 }
 
+# USP pictograms LabelKita has no drawing of its own for. A phrase in the table may name these
+# in its Pictograms column; they are drawn in USP mode only (never with our set: no mixing),
+# so such a phrase needs its own words in each language. Each one says exactly what its USP
+# caption says, so link one only to MyPhIS wording that means the same thing.
+USP_ONLY: dict[str, str] = {
+    "do_not_freeze": "51",         # Do not freeze
+    "do_not_refrigerate": "52",    # Do not refrigerate
+    "do_not_shake": "53",          # Do not shake
+    "avoid_heat_sunlight": "12",   # Do not store near heat or in sunlight
+    "before_food_1h": "05",        # Take 1 hour before meals
+    "before_food_2h": "07",        # Take 2 hours before meals
+    "after_food_1h": "06",         # Take 1 hour after meals
+    "after_food_2h": "08",         # Take 2 hours after meals
+    "not_with_food": "19",         # Do not take with meals
+    "not_at_bedtime": "49",        # Do not take at bedtime
+    "with_milk": "68",             # Take with milk
+    "not_with_milk": "23",         # Do not take with milk or other dairy products
+    "chew": "43",                  # Chew
+    "do_not_swallow": "56",        # Do not swallow
+    "gargle": "58",                # Use this medicine as a gargle
+    "dilute_with_water": "44",     # Dilute with water
+    "drink_more_water": "57",      # Drink additional water
+    "nose_drops": "09",            # Place drops in nose
+    "insert_vaginal": "25",        # Insert into vagina
+    "drowsy": "24",                # This medicine may make you drowsy
+    "dizzy": "47",                 # This medicine may make you dizzy
+    "no_driving_if_drowsy": "50",  # Do not drive if this medicine makes you sleepy
+    "no_driving_if_dizzy": "72",   # If this medicine makes you dizzy, do not drive
+    "no_alcohol": "40",            # Do not drink alcohol while taking this medicine
+    "avoid_sun": "69",             # Avoid too much sun or use of sunlamp
+    "no_other_medicines": "70",    # Do not take other medicines with this medicine
+    "not_if_pregnant": "34",       # Do not take if pregnant
+    "not_if_breastfeeding": "36",  # Do not take if breast-feeding
+    "do_not_share": "54",          # Do not share your medicine with others
+    "no_smoking": "55",            # Do not smoke
+    "no_extra_salt": "62",         # Do not use additional salt
+    "check_pulse": "73",           # Check your pulse
+}
+
 # USP's "Take n times a day" pictograms (morning, noon, evening, bedtime panels), and the
 # "with meals" versions. Used in place of LabelKita's dose grid, which is never drawn on a
 # USP label (no mixing), and only where that grid would show (tablets and capsules with a
@@ -72,9 +111,14 @@ def installed() -> bool:
     return any(image_path(n) for n in USP_MAP.values())
 
 
+def number(name: str) -> str | None:
+    """The USP pictogram number for one of our pictogram names, or for a USP-only name."""
+    return USP_MAP.get(name) or USP_ONLY.get(name)
+
+
 def usp_name(name: str) -> str | None:
     """The pictogram name to draw for one of ours in USP mode, or None when USP has none (or it is not imported)."""
-    n = USP_MAP.get(name)
+    n = number(name)
     return f"{PREFIX}{n}" if n and image_path(n) else None
 
 
