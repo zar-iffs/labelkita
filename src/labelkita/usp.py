@@ -43,6 +43,13 @@ USP_MAP: dict[str, str] = {
     "refrigerate": "20",        # Store in refrigerator
 }
 
+# USP's "Take n times a day" pictograms (morning, noon, evening, bedtime panels), and the
+# "with meals" versions. Used in place of LabelKita's dose grid, which is never drawn on a
+# USP label (no mixing), and only where that grid would show (tablets and capsules with a
+# whole "n kali sehari" and the usual times). USP has no "once a day" pictogram.
+SCHEDULE: dict[int, str] = {2: "04", 3: "16", 4: "15"}             # Take 2 / 3 / 4 times a day
+SCHEDULE_WITH_MEALS: dict[int, str] = {2: "03", 3: "14", 4: "13"}  # ... with meals (4: and at bedtime)
+
 _NAME = re.compile(r"^(\d{2}A?)\.GIF$", re.IGNORECASE)
 MAX_FILE_BYTES = 2_000_000
 MAX_ENTRIES = 1_000
@@ -69,6 +76,15 @@ def usp_name(name: str) -> str | None:
     """The pictogram name to draw for one of ours in USP mode, or None when USP has none (or it is not imported)."""
     n = USP_MAP.get(name)
     return f"{PREFIX}{n}" if n and image_path(n) else None
+
+
+def schedule_name(times_per_day: int, with_meals: bool) -> str | None:
+    """The USP "Take n times a day" pictogram (the "with meals" one if asked and imported), or None."""
+    for table in ((SCHEDULE_WITH_MEALS,) if with_meals else ()) + (SCHEDULE,):
+        n = table.get(times_per_day)
+        if n and image_path(n):
+            return f"{PREFIX}{n}"
+    return None
 
 
 def import_zip(path: Path) -> int:
