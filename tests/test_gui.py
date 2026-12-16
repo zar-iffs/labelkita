@@ -613,7 +613,7 @@ def test_zoom_survives_language_layout_and_skin_changes(win, qtbot):
     win.resize(1320, 860); win.show(); _shown(win); qtbot.wait(30)
     win.set_zoom(200)
     w = win._cards[0].preview_label.width()
-    win.set_choice(Language.TAMIL, Layout.HEARING)
+    win.set_choice(Language.TAMIL, Layout.LOW_VISION)
     assert win.zoom_percent() == 200 and win._cards[0].preview_label.width() == w
     win.toggle_skin()
     try:

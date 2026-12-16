@@ -113,7 +113,7 @@ def main(argv=None) -> int:
                     win.unknown_dialog.reject()
                 check(win, f"main window, {lang.name} {lay.name}")
         from labelkita.gui.main_window import ZOOM_STEPS
-        win.set_choice(Language.CHINESE, Layout.HEARING)
+        win.set_choice(Language.CHINESE, Layout.STANDARD)
         for z in (ZOOM_STEPS[0], 100, ZOOM_STEPS[-1], None):
             win.set_zoom(z)
             check(win, f"main window, zoom {z or 'fit'}")

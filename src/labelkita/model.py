@@ -46,7 +46,6 @@ class Language(Enum):
 class Layout(Enum):
     STANDARD = "standard"
     LOW_VISION = "low_vision"
-    HEARING = "hearing"
 
 
 @dataclass(frozen=True)

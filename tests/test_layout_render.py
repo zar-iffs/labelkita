@@ -115,7 +115,7 @@ def test_low_vision_second_label_puts_instructions_first(qapp, labels, table):
     assert size["drug"] <= 10
 
 
-@pytest.mark.parametrize("layout, min_mm", [(Layout.STANDARD, 10.9), (Layout.HEARING, 14.9), (Layout.LOW_VISION, 14.9)])
+@pytest.mark.parametrize("layout, min_mm", [(Layout.STANDARD, 10.9), (Layout.LOW_VISION, 14.9)])
 def test_pictograms_are_big(qapp, labels, table, layout, min_mm):
     out = content(labels, table, Language.CHINESE, layout)
     placed = layout_label(out[-1], LabelSize.STANDARD_90x60)
@@ -140,10 +140,10 @@ def test_pictograms_placed_and_all_svgs_exist(qapp, labels, table):
     from labelkita.render import PICTOGRAM_DIR
     for name in PICTOS:
         assert (PICTOGRAM_DIR / f"{name}.svg").exists(), name
-    c = content(labels, table, Language.CHINESE, Layout.HEARING)[0]
+    c = content(labels, table, Language.CHINESE, Layout.STANDARD)[0]
     placed = layout_label(c, LabelSize.STANDARD_90x60)
     assert [p.name for p in placed.pictograms] == c.pictograms
-    assert all(p.rect.width() >= 14.9 for p in placed.pictograms)
+    assert all(p.rect.width() >= 10.9 for p in placed.pictograms)
 
 
 def test_unknown_pictogram_is_skipped_not_crash(qapp, labels, table):
@@ -184,7 +184,7 @@ def test_long_dose_line_breaks_at_the_comma_not_inside_a_number(qapp, labels, ta
 
 
 def test_numbers_stay_with_their_word_in_tamil(qapp, labels, table):
-    c = content(labels, table, Language.TAMIL, Layout.HEARING)[0]
+    c = content(labels, table, Language.TAMIL, Layout.STANDARD)[0]
     dose = [t for t in layout_label(c, LabelSize.STANDARD_90x60).texts if t.role == "dose"][0]
     assert "1 மாத்திரை" in dose.text and "2 முறை" in dose.text
 
@@ -253,10 +253,11 @@ def test_bigger_pictograms_never_make_words_smaller(qapp, table, lang, layout):
                 continue  # the grid was dropped from one of them
             assert all(a.point_size >= b.point_size - 1e-9 for a, b in zip(placed.texts, base.texts)
                        if a.role in L.KEY_ROLES)
-            assert all(p.rect.width() <= L.PICTO_MM[layout] + 1e-6 for p in placed.pictograms)
+            assert all(p.rect.width() <= max(L.PICTO_MM[layout], L.PICTO_BONUS_MM.get(layout, 0)) + 1e-6
+                       for p in placed.pictograms)
 
 
-@pytest.mark.parametrize("layout, at_least", [(Layout.STANDARD, 15.0), (Layout.HEARING, 18.0), (Layout.LOW_VISION, 18.0)])
+@pytest.mark.parametrize("layout, at_least", [(Layout.STANDARD, 18.0), (Layout.LOW_VISION, 18.0)])
 def test_pictograms_grow_where_there_is_room(qapp, table, layout, at_least):
     ear_drops = read_phis_pdf(FIX / "phis-real-anon-5-meds.pdf")[3]  # one pictogram, short wording
     c = build_labels([ear_drops], Language.CHINESE, layout, table)[-1]
@@ -328,7 +329,6 @@ def test_indication_sizes(qapp):
     from labelkita import layout as L
     from labelkita.layout import Style
     assert L.STYLES[Layout.STANDARD]["indication"] == Style(9, 5, bold=True)
-    assert L.STYLES[Layout.HEARING]["indication"] == Style(10, 5, bold=True)
     assert L.STYLES[Layout.LOW_VISION]["indication"] == Style(16, 12, bold=True)
     assert L.LOW_VISION_SECOND["indication"] == Style(11, 5, bold=True)
 
@@ -386,7 +386,7 @@ def test_low_vision_pair_drops_repeat_when_moving_notes_overfills_label_one(qapp
 
 # With this 79-character indication, v0.1.5 (before the tag) already refused these Tamil 80x60 labels;
 # every other one must print. (Extreme lengths can still refuse: the app then suggests the 9 x 6 cm label.)
-ALREADY_REFUSED_IN_V015 = {(Layout.HEARING, 1), (Layout.HEARING, 2), (Layout.LOW_VISION, 2)}
+ALREADY_REFUSED_IN_V015 = {(Layout.LOW_VISION, 2)}  # (the hearing layout, also refused, is gone)
 
 
 @pytest.mark.parametrize("size", list(LabelSize))
@@ -420,3 +420,32 @@ def test_room_left_over_goes_to_the_dose_line(qapp, table):
                             assert t.point_size <= L.GROW_PT[layout]["dose"]
                             grew += t.point_size > L.STYLES[layout]["dose"].pt
     assert grew >= 10
+
+
+def test_standard_pictures_grow_to_20mm_only_into_room_no_words_need(qapp, table):
+    """One Standard label (2026-12-16, the hearing layout was folded into it): pictures may grow
+    past 16 mm up to 20 mm, but every line of words stays exactly as big as with 16 mm pictures."""
+    from labelkita import layout as L
+    real = read_phis_pdf(FIX / "phis-real-anon-5-meds.pdf")
+    bigger = 0
+    for lang in (Language.CHINESE, Language.TAMIL, Language.MALAY):
+        for size in LabelSize:
+            for c in build_labels(real, lang, Layout.STANDARD, table):
+                new = layout_label(c, size)
+                saved = dict(L.PICTO_BONUS_MM)
+                L.PICTO_BONUS_MM.clear()
+                try:
+                    old = layout_label(c, size)
+                finally:
+                    L.PICTO_BONUS_MM.update(saved)
+                assert [(t.role, t.text, t.point_size) for t in new.texts] == \
+                       [(t.role, t.text, t.point_size) for t in old.texts]
+                if new.pictograms:
+                    assert new.pictograms[0].rect.width() >= old.pictograms[0].rect.width() - 1e-6
+                    assert new.pictograms[0].rect.width() <= 20.0 + 1e-6
+                    bigger += new.pictograms[0].rect.width() > old.pictograms[0].rect.width() + 1e-6
+    assert bigger >= 5
+
+
+def test_there_is_no_hearing_layout_any_more():
+    assert [l.value for l in Layout] == ["standard", "low_vision"]

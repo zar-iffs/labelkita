@@ -5,7 +5,7 @@
 An offline Windows app that turns a label PDF saved from MyPhIS into labels a patient can understand:
 
 - **Languages:** Chinese, Tamil, Semai (the original Malay stays in small type for the pharmacist to check)
-- **Layouts:** Standard, Low vision (two large-print labels per medicine), Hearing impaired (pictures + short wording)
+- **Layouts:** Standard (big dose line and pictures; also for deaf patients who read), Low vision (two large-print labels per medicine). Blind patients and deaf patients who use sign language (BIM): the LUMOKU link opens KKM's LUMOKU site.
 
 Patient details never leave the computer. Nothing is saved after printing.
 
@@ -23,7 +23,7 @@ Fully blind patients: keep using the LUMOKU QR label for now.
 ## For the phrase list keeper
 
 The phrase list is `src/labelkita/data/phrases.csv` (opens in Excel; keep UTF-8). Columns:
-`kind` (unit, phrase, indication, warning, template), `key` (the Malay wording exactly as on the MyPhIS label), `zh`, `ta`, `sem`, `plain_ms` (short plain Malay for the hearing layout), `pictograms` (names separated by `;`), `added_by`, `verified_by` (empty = not yet verified).
+`kind` (unit, phrase, indication, warning, template), `key` (the Malay wording exactly as on the MyPhIS label), `zh`, `ta`, `sem`, `plain_ms` (short plain Malay), `pictograms` (names separated by `;`), `added_by`, `verified_by` (empty = not yet verified).
 Templates use `{dose}`, `{unit}`, `{tpd}` (times per day) and `{x}`.
 
 To publish: merge exported additions into the CSV, set the new version in `src/labelkita/__init__.py` and merge to `main`. GitHub Actions sees there is no release for that version yet, runs the tests, builds the Windows app and publishes release `v<version>` with `labelkita-<version>-windows.zip` and `labelkita-data.zip` attached. Releases must be public for Check for updates to see them (see `UPDATE_REPO` in `src/labelkita/updates.py`).
