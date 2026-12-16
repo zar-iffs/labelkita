@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (QApplication, QBoxLayout, QButtonGroup, QCheckBox
 from ..layout import DoesNotFit, LabelSize, layout_labels
 from ..model import Language, Layout, ReadError, UnknownPhrases
 from ..phis_reader import read_phis_pdf
-from ..phrases import PhraseTable
+from ..phrases import PhraseTable, norm
 from ..render import print_labels as _print_labels, render_preview
 from ..translate import build_labels
 from .. import usp
@@ -31,6 +31,7 @@ LAYOUTS = [(Layout.STANDARD, "Standard", "Same label, translated"),
            (Layout.LOW_VISION, "Low vision", "Large print, 2 labels per medicine"),
            (Layout.HEARING, "Hearing impaired", "Pictures and short wording")]
 PICTO_SETS = [("ours", "LabelKita", ""), ("usp", "USP", "")]
+TAG_STYLES = [("outline", "Outline", ""), ("black", "Black", "")]  # how "what it's for" is printed
 USP_NOTICE = (
     "USP Pictograms are licensed by The United States Pharmacopeial Convention to each user, "
     "free of charge. LabelKita cannot include them, so each user gets them from USP with their "
@@ -290,6 +291,7 @@ class MainWindow(QMainWindow):
         self._placed = []
         self.tick_boxes: list[QCheckBox] = []
         self.unknown_dialog: UnknownPhrasesDialog | None = None
+        self._malay_indications: set[str] = set()  # this PDF only: indications printed in Malay for now
         self.setWindowTitle("LabelKita")
         self.setWindowIcon(logo_icon())
         self.setAcceptDrops(True)
@@ -381,6 +383,15 @@ class MainWindow(QMainWindow):
         self.usp_button.clicked.connect(lambda: self.import_usp())
         self._refresh_usp_button()
         sv.addWidget(self.usp_button, 0, Qt.AlignmentFlag.AlignRight)
+        sv.addWidget(_step(None, "Indication tag"))
+        self.tag_box = OptionGroup(TAG_STYLES, segmented=True)
+        self.tag_style = self._settings.get("indication_tag", "outline")
+        if self.tag_style not in [v for v, *_ in TAG_STYLES]:
+            self.tag_style = "outline"
+        self.tag_box.setCurrentIndex([v for v, *_ in TAG_STYLES].index(self.tag_style))
+        self.tag_box.setToolTip("Outline prints well on any label printer. Black stands out more; "
+                                "check a test print first.")
+        sv.addWidget(self.tag_box)
         sv.addStretch()
         self.toast = Toast()
         self.message = self.toast.label
@@ -397,6 +408,7 @@ class MainWindow(QMainWindow):
         self.layout_box.currentIndexChanged.connect(self.rebuild)
         self.size_box.currentIndexChanged.connect(lambda _: self.set_label_size(self.size_box.currentData()))
         self.picto_box.currentIndexChanged.connect(lambda _: self.set_pictogram_set(self.picto_box.currentData()))
+        self.tag_box.currentIndexChanged.connect(lambda _: self.set_tag_style(self.tag_box.currentData()))
 
         # right: preview
         area = _glass()
@@ -578,6 +590,7 @@ class MainWindow(QMainWindow):
 
     def close_document(self) -> None:
         self._labels = []
+        self._malay_indications = set()
         self._placed = []
         self._clear_previews()
         self.unverified_banner.hide()
@@ -603,7 +616,8 @@ class MainWindow(QMainWindow):
             return
         lang, layout = self.lang_box.currentData(), self.layout_box.currentData()
         try:
-            contents = build_labels(self._labels, lang, layout, self.table, self.pictogram_set)
+            contents = build_labels(self._labels, lang, layout, self.table, self.pictogram_set,
+                                    frozenset(self._malay_indications))
         except UnknownPhrases as e:
             self._status(f"{len(e.missing)} item(s) need a translation before printing.", "warn")
             self._ask_unknown(e.missing)
@@ -613,7 +627,7 @@ class MainWindow(QMainWindow):
                          "Nothing will be printed.", "error")
             return
         try:
-            self._placed = layout_labels(contents, self.label_size)
+            self._placed = layout_labels(contents, self.label_size, self.tag_style)
         except DoesNotFit as e:
             self._placed = []
             self._status(f"{e}. Try the 9 × 6 cm label or the standard layout.", "error")
@@ -629,7 +643,11 @@ class MainWindow(QMainWindow):
         self.preview_meta.setText(f"{n_med} medicine{'s' if n_med != 1 else ''} · {n_lab} label"
                                   f"{'s' if n_lab != 1 else ''} · {self.size_box._group.checkedButton().text()}")
         self._refresh_zoom_bar()
-        self._status("Ready to print. Check the preview, and untick any label you don't need.", "ok")
+        if self._malay_indications:
+            self._status("Ready to print. What the medicine is for is in Malay for now: add a translation "
+                         "later in Contribute.", "ok")
+        else:
+            self._status("Ready to print. Check the preview, and untick any label you don't need.", "ok")
         self.select_all_button.show(); self.select_none_button.show()
         self._update_print_button()
 
@@ -843,10 +861,22 @@ class MainWindow(QMainWindow):
         d = UnknownPhrasesDialog(missing, self.table, self)
         self.unknown_dialog = d
         d.accepted.connect(lambda: self._save_unknown(d))
+        d.malay_requested.connect(self._print_malay_for_now)
         d.rejected.connect(lambda: self._status(
             "Printing needs a translation for every item. Choose another language or add the translation.",
             "warn"))
         d.open()
+
+    def _print_malay_for_now(self, keys: list[str]) -> None:
+        self._malay_indications |= {norm(k) for k in keys}
+        self.unknown_dialog = None
+        self.rebuild()
+
+    def set_tag_style(self, which: str) -> None:
+        self.tag_style = which
+        self._settings["indication_tag"] = which
+        self._save_settings()
+        self.rebuild()
 
     def _contains_patient_details(self, text: str) -> bool:
         t = " ".join(text.split()).casefold()

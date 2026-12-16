@@ -87,3 +87,20 @@ def test_local_fills_a_language_the_verified_master_lacks(tmp_path):
 def test_pictograms_only_for_how_to_take():
     rows = list(csv.DictReader(MASTER_PATH.open(encoding="utf-8-sig")))
     assert all(not r["pictograms"] for r in rows if r["kind"] in ("unit", "warning", "indication"))
+
+
+# The common indications drafted 2026-12-16 (Chinese and Tamil await native-speaker review).
+COMMON_INDICATIONS = ['Darah tinggi', 'Kencing manis', 'Kolesterol tinggi', 'Sakit jantung', 'Cair darah', 'Angin ahmar', 'Gastrik', 'Sakit / Tahan sakit', 'Demam', 'Batuk', 'Selsema', 'Alahan', 'Asma / Lelah', 'Jangkitan kuman', 'Antibiotik/Jangkitan', 'Jangkitan kulat', 'Gatal kulit', 'Ekzema', 'Gout', 'Sakit sendi', 'Sembelit', 'Cirit-birit', 'Loya / Muntah', 'Buasir', 'Tiroid', 'Kurang darah', 'Vitamin / Suplemen', 'Sawan', 'Kemurungan', 'Susah tidur', 'Prostat', 'Bengkak / Buang air', 'Migrain / Sakit kepala', 'Ulser mulut', 'Hidung tersumbat', 'Sakit tekak', 'Mata kering', 'Jangkitan mata', 'Jangkitan telinga', 'Pencegahan']
+
+
+def test_shipped_table_has_common_indications():
+    from labelkita.model import Language
+    from labelkita.phrases import norm
+    t = PhraseTable.load(MASTER_PATH, None)
+    for key in COMMON_INDICATIONS:
+        for lang in (Language.CHINESE, Language.TAMIL):
+            e = t.resolve("indication", key, lang)
+            assert e is not None and e.text_for(lang), (key, lang)
+    with MASTER_PATH.open(encoding="utf-8-sig", newline="") as f:
+        seen = [(r["kind"], norm(r["key"])) for r in csv.DictReader(f)]
+    assert len(seen) == len(set(seen)), "a phrase appears twice"

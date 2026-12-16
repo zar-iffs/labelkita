@@ -25,7 +25,7 @@ import re
 from .dose_grid import ROLE as GRID_ROLE, TIMES, dose_grid
 from .instruction import parse_instruction
 from .model import Language, LabelContent, Layout, PhisLabel, PhraseEntry, UnknownPhrases
-from .phrases import PhraseTable
+from .phrases import PhraseTable, norm
 from . import usp
 
 OMIT = "-"
@@ -34,6 +34,7 @@ _SEP = {Language.CHINESE: "，"}
 _COLON = {Language.CHINESE: "："}
 # Malay wording used when the table has no plain_ms template (Malay is the source, so this is not a guess).
 _MALAY_TEMPLATES = {"dose_line": "{dose} {unit}, {tpd} kali sehari", "dose_line_no_freq": "{dose} {unit}"}
+MALAY_INDICATION = "Untuk: {x}"  # the indication in MyPhIS's own Malay words
 
 
 class _Collector:
@@ -141,15 +142,18 @@ def _instruction(label: PhisLabel, c: _Collector) -> tuple[str, list[str]]:
 
 def _original(label: PhisLabel) -> str:
     """The Malay wording as MyPhIS printed it, in small type so the pharmacist can check the translation."""
-    return " · ".join(x for x in (label.dose_line, label.route, label.how_to_use, label.notes) if x)
+    ind = MALAY_INDICATION.format(x=label.indication) if label.indication else ""
+    return " · ".join(x for x in (label.dose_line, label.route, label.how_to_use, label.notes, ind) if x)
 
 
 def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
-         missing: list, use_usp: bool = False) -> list[LabelContent]:
+         missing: list, use_usp: bool = False,
+         malay_indications: frozenset[str] = frozenset()) -> list[LabelContent]:
     malay = lang is Language.MALAY
     c = _Collector(table, lang, required=not malay, use_usp=use_usp)
     sep = _SEP.get(lang, ", ")
 
+    malay_for_now = False
     if malay:  # Malay is the source: print it as MyPhIS wrote it, but still pick up pictograms
         _instruction(label, c)
         for n in sentences(label.notes):
@@ -157,14 +161,19 @@ def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
         dose = label.dose_line
         instruction = " · ".join(x for x in (label.route, label.how_to_use) if x)
         notes = label.notes
-        indication = label.indication
+        indication = MALAY_INDICATION.format(x=label.indication) if label.indication else ""
         warning = label.warning
     else:
         dose, extra = _instruction(label, c)
         instruction = sep.join(extra)
         notes = sep.join(x for x in (c.get("phrase", n) for n in sentences(label.notes)) if x)
         indication = ""
-        if label.indication:
+        if label.indication and norm(label.indication) in malay_indications:
+            e = table.resolve("indication", label.indication, lang)
+            malay_for_now = not (e and e.text_for(lang).strip())
+        if malay_for_now:  # no translation yet: the pharmacist chose to print MyPhIS's Malay words
+            indication = MALAY_INDICATION.format(x=label.indication)
+        elif label.indication:
             ind = c.get("indication", label.indication)
             tpl = c.get("template", "indication")
             indication = tpl.format(x=ind) if tpl and ind else ""
@@ -187,29 +196,32 @@ def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
     supply = ("quantity_date", "   ".join(x for x in (label.quantity, printed_date) if x))
     ind = [("indication", indication)] if indication else []
     warn = ("warning", warning)
-    unverified = any(not e.verified for e in c.used)
+    unverified = any(not e.verified for e in c.used) or malay_for_now
 
     if layout is Layout.LOW_VISION:
         # label 1: what it is (and the Malay original for checking); label 2: only how to take it
         first = [facility, patient, ids, drug, *ind, *originals, supply, warn]
-        second = [patient, drug, *how]
+        second = [patient, drug, *ind, *how]  # a small repeat of what it's for
         out = [LabelContent(first, [], unverified, lang, layout),
                LabelContent(second, pics, unverified, lang, layout, captions)]
     else:
-        lines = [facility, patient, ids, drug, *how, *originals, *ind, supply, warn]
+        lines = [facility, patient, ids, drug, *ind, *how, *originals, supply, warn]
         out = [LabelContent(lines, pics, unverified, lang, layout, captions)]
     missing.extend(m for m in c.missing if m not in missing)
     return out
 
 
 def build_labels(labels: list[PhisLabel], lang: Language, layout: Layout,
-                 table: PhraseTable, pictogram_set: str = "ours") -> list[LabelContent]:
-    """pictogram_set: "ours" (LabelKita's own) or "usp" (the imported USP set)."""
+                 table: PhraseTable, pictogram_set: str = "ours",
+                 malay_indications: frozenset[str] = frozenset()) -> list[LabelContent]:
+    """pictogram_set: "ours" (LabelKita's own) or "usp" (the imported USP set).
+    malay_indications: MyPhIS indications (normalised) that have no translation yet and that the
+    pharmacist chose to print in Malay for now ("Untuk: ..."); such labels are marked unverified."""
     use_usp = pictogram_set == "usp"
     missing: list = []
     out: list[LabelContent] = []
     for label in labels:
-        out.extend(_one(label, lang, layout, table, missing, use_usp))
+        out.extend(_one(label, lang, layout, table, missing, use_usp, malay_indications))
     if missing:
         raise UnknownPhrases(missing)
     return out

@@ -78,7 +78,7 @@ def test_does_not_fit_blocks_print(win, monkeypatch):
     from labelkita import gui
     from labelkita.layout import DoesNotFit
 
-    def boom(c, size):
+    def boom(c, size, *a):
         raise DoesNotFit("drug")
     monkeypatch.setattr("labelkita.gui.main_window.layout_labels", boom)
     win.open_pdf(FIX / "sample-3-meds.pdf")
@@ -593,3 +593,52 @@ def test_zoom_bar_and_meta_not_cut(win, qtbot, size):
     bar = win.zoom_bar
     right = bar.mapTo(win, bar.rect().topRight()).x()
     assert right <= win.width()
+
+
+# --- indication tag (2026-12-16) ---
+
+def test_tag_style_defaults_to_outline_and_is_saved(win, qtbot, tmp_path):
+    import json
+    assert win.tag_style == "outline"
+    win.open_pdf(FIX / "sample-3-meds.pdf")
+    win.set_choice(Language.CHINESE, Layout.STANDARD)
+    assert {p.tag_style for p in win._placed} == {"outline"}
+    win.set_tag_style("black")
+    assert {p.tag_style for p in win._placed} == {"black"}
+    assert json.loads((tmp_path / "settings.json").read_text())["indication_tag"] == "black"
+    w2 = MainWindow(win.table, tmp_path / "settings.json"); qtbot.addWidget(w2)
+    assert w2.tag_style == "black" and w2.tag_box.currentData() == "black"
+
+
+def test_print_malay_for_now_covers_missing_indication(win, make_pdf):
+    win.open_pdf(make_pdf(indication=["Sakit gigi"]))
+    win.set_choice(Language.CHINESE, Layout.STANDARD)
+    d = win.unknown_dialog
+    assert d.items() == [("indication", "Sakit gigi")] and d.malay_button.isVisibleTo(d)
+    d.malay_button.click()
+    assert win.preview_count() == 1 and win.print_button.isEnabled()
+    assert win.unverified_banner.text() and any(p.unverified for p in win._placed)
+    assert ("indication", "Untuk: Sakit gigi") in [(t.role, t.text) for t in win._placed[0].texts]
+    assert "Malay" in win.message.text()
+
+
+def test_malay_for_now_with_other_missing_phrase_asks_again(win, make_pdf):
+    win.open_pdf(make_pdf(indication=["Sakit gigi"], how="Sapu nipis"))
+    win.set_choice(Language.CHINESE, Layout.STANDARD)
+    d = win.unknown_dialog
+    assert ("indication", "Sakit gigi") in d.items() and len(d.items()) == 2
+    d.malay_button.click()
+    assert win.unknown_dialog is not d and win.unknown_dialog.items() == [("phrase", "Sapu nipis")]
+    assert not win.unknown_dialog.malay_button.isVisibleTo(win.unknown_dialog)
+    assert not win.print_button.isEnabled()
+
+
+def test_new_pdf_forgets_malay_for_now(win, make_pdf):
+    pdf = make_pdf(indication=["Sakit gigi"])
+    win.open_pdf(pdf)
+    win.set_choice(Language.CHINESE, Layout.STANDARD)
+    win.unknown_dialog.malay_button.click()
+    assert win.print_button.isEnabled()
+    win.open_pdf(pdf)
+    assert win.unknown_dialog is not None and win.unknown_dialog.items() == [("indication", "Sakit gigi")]
+    assert not win.print_button.isEnabled()
