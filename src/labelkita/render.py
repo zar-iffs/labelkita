@@ -7,7 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QMarginsF, QRectF, QSizeF, Qt
-from PySide6.QtGui import QColor, QImage, QPageLayout, QPageSize, QPainter, QPdfWriter
+from PySide6.QtGui import QColor, QImage, QPageLayout, QPageSize, QPainter, QPainterPath, QPdfWriter, QPen
 from PySide6.QtSvg import QSvgRenderer
 
 from .dose_grid import ASPECT as GRID_ASPECT, ROLE as GRID_ROLE, grid_svg
@@ -53,6 +53,9 @@ def _paint(p: QPainter, label: PlacedLabel, dpi: float) -> None:
             r = t.rect
             QSvgRenderer(grid_svg(t.text)).render(p, _grid(QRectF(r.x(), r.y(), r.height() * GRID_ASPECT, r.height())))
             continue
+        if t.tag:
+            _draw_tag(p, t, label.tag_style)
+            continue
         p.setFont(make_font(t.point_size, t.bold))
         p.drawText(_grid(t.rect), text_flags(t.center), t.text)
     for pic in label.pictograms:
@@ -65,6 +68,32 @@ def _paint(p: QPainter, label: PlacedLabel, dpi: float) -> None:
             p.setFont(make_font(pic.caption_pt, True))
             p.drawText(_grid(pic.caption_rect), int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop),
                        pic.caption)
+    p.restore()
+
+
+def _draw_tag(p: QPainter, t: PlacedText, style: str) -> None:
+    """The indication tag: a rounded box that hugs the words, set inside the room the layout
+    kept for it. "outline": black words in a black frame (prints well on any label printer);
+    "black": white words on a black box."""
+    p.save()
+    font = make_font(t.point_size, t.bold)
+    p.setFont(font)
+    inner = _grid(tag_inner(t.rect))
+    words = p.boundingRect(inner, text_flags(t.center), t.text)
+    pad_x, pad_y, frame = (TAG_PAD_X + TAG_FRAME) * _K, (TAG_PAD_Y + TAG_FRAME) * _K, TAG_FRAME * _K
+    outer = QRectF(inner.x() - pad_x, inner.y() - pad_y,
+                   min(words.width(), inner.width()) + 2 * pad_x, inner.height() + 2 * pad_y)
+    path = QPainterPath()
+    radius = TAG_RADIUS * _K
+    if style == "black":
+        path.addRoundedRect(outer, radius, radius)
+        p.fillPath(path, QColor("black"))
+        p.setPen(QColor("white"))
+    else:
+        path.addRoundedRect(outer.adjusted(frame / 2, frame / 2, -frame / 2, -frame / 2), radius, radius)
+        p.strokePath(path, QPen(QColor("black"), frame))
+        p.setPen(QColor("black"))
+    p.drawText(inner, text_flags(t.center), t.text)
     p.restore()
 
 

@@ -330,3 +330,32 @@ def test_indication_sizes(qapp):
     assert L.STYLES[Layout.HEARING]["indication"] == Style(10, 5, bold=True)
     assert L.STYLES[Layout.LOW_VISION]["indication"] == Style(16, 12, bold=True)
     assert L.LOW_VISION_SECOND["indication"] == Style(11, 5, bold=True)
+
+
+def _tag_and_image(labels, table, style):
+    from labelkita import layout as L
+    placed = layout_labels(content(labels, table, Language.CHINESE, Layout.STANDARD), LabelSize.STANDARD_90x60, style)[0]
+    [tag] = [t for t in placed.texts if t.role == "indication"]
+    img = render_preview(placed, 300)
+    k = 300 / 25.4
+    y = (tag.rect.top() + tag.rect.height() / 2) * k
+    px = lambda x_mm: img.pixelColor(round(x_mm * k), round(y)).lightness()  # noqa: E731
+    return L, tag, px
+
+
+def test_outline_tag_has_dark_frame_and_white_inside(qapp, labels, table):
+    L, tag, px = _tag_and_image(labels, table, "outline")
+    assert px(tag.rect.left() + L.TAG_FRAME / 2) < 64          # the frame
+    assert px(tag.rect.left() + L.TAG_FRAME + L.TAG_PAD_X / 2) > 192  # padding inside the frame
+
+
+def test_black_tag_is_filled(qapp, labels, table):
+    L, tag, px = _tag_and_image(labels, table, "black")
+    assert px(tag.rect.left() + L.TAG_FRAME / 2) < 64
+    assert px(tag.rect.left() + L.TAG_FRAME + L.TAG_PAD_X / 2) < 64
+
+
+@pytest.mark.parametrize("style", ["outline", "black"])
+def test_tag_text_still_extractable_from_pdf(qapp, labels, table, style):
+    placed = layout_labels(content(labels, table, Language.CHINESE, Layout.STANDARD), LabelSize.STANDARD_90x60, style)
+    assert "糖尿病" in text_of(render_pdf_bytes(placed, LabelSize.STANDARD_90x60))
