@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QFrame, QGridLayout, QGroupBox, QLabel,
-                               QLineEdit, QScrollArea, QVBoxLayout, QWidget)
+                               QLineEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from ..model import Language, PhraseEntry
 from ..phrases import PhraseTable, template_problem
@@ -19,6 +19,8 @@ _FIELD = {Language.CHINESE: "zh", Language.TAMIL: "ta", Language.SEMAI: "sem", L
 
 
 class UnknownPhrasesDialog(QDialog):
+    malay_requested = Signal(list)  # MyPhIS indications to print in Malay for now
+
     def __init__(self, missing: list[tuple[str, str, Language]], table: PhraseTable, parent=None):
         super().__init__(parent)
         self.setWindowTitle("New wording needs a translation")
@@ -75,11 +77,25 @@ class UnknownPhrasesDialog(QDialog):
         self.ok_button = self.buttons.button(QDialogButtonBox.StandardButton.Save)
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
+        # an indication without a translation can still print, in MyPhIS's Malay words, this time only
+        self.malay_button = self.buttons.addButton("Print Malay for now", QDialogButtonBox.ButtonRole.ActionRole)
+        self.malay_button.setToolTip("Prints what the medicine is for in Malay (\"Untuk: ...\") on this "
+                                     "PDF's labels. The label is marked 'not yet verified'.")
+        self.malay_button.clicked.connect(self._print_malay)
+        self.malay_button.setVisible(bool(self.indications()))
         lay.addWidget(self.buttons)
         self._validate()
         host.adjustSize()
         need = self.sizeHint().height() - scroll.sizeHint().height() + host.sizeHint().height() + 4
         resize_within_screen(self, 780, need)
+
+    def indications(self) -> list[str]:
+        return [key for kind, key, _ in self._missing if kind == "indication"]
+
+    def _print_malay(self) -> None:
+        keys = self.indications()
+        self.done(2)  # neither Save (1) nor Cancel (0)
+        self.malay_requested.emit(keys)
 
     def items(self) -> list[tuple[str, str]]:
         return [(k, key) for k, key, _ in self._missing]
