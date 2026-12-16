@@ -1,4 +1,4 @@
-"""Picture first (Zar, 2026-12-16): on the 9 x 6 cm label, words in the selected language that the
+"""Picture first (Zar, 2026-12-16): on every label size, words in the selected language that the
 pictures already say are left off and the pictures grow; the small Malay line keeps the MyPhIS wording."""
 from dataclasses import replace
 
@@ -69,7 +69,7 @@ def test_once_a_day_is_morning_unless_the_label_says_otherwise(real, master, how
     assert c.pictograms[0] == f"grid:{cells}"
 
 
-def test_fisicien_label_can_keep_todays_layout(real, master):
+def test_picture_first_can_be_turned_off(real, master):
     [c] = build_labels([real[1]], Language.CHINESE, Layout.STANDARD, master, picture_first=False)
     assert dict(c.lines)["dose"] == "每次6粒，每天1次" and dict(c.lines)["dose_grid"] == "6|||"
 
@@ -86,10 +86,10 @@ def test_usp_once_a_day_uses_take_in_the_morning_and_keeps_the_count_in_words(tm
     assert "usp:22" in b.pictograms and "usp:67" not in b.pictograms
 
 
+@pytest.mark.parametrize("size", [LabelSize.STANDARD_90x60, LabelSize.FISICIEN_80x60])
 @pytest.mark.parametrize("lang", [Language.CHINESE, Language.TAMIL])
 @pytest.mark.parametrize("layout", [Layout.STANDARD, Layout.LOW_VISION])
-def test_pictures_grow_but_words_never_get_smaller_than_today(qapp, real, master, lang, layout):
-    size = LabelSize.STANDARD_90x60
+def test_pictures_grow_but_words_never_get_smaller_than_today(qapp, real, master, lang, layout, size):
     today = layout_labels(build_labels(real, lang, layout, master, picture_first=False), size)
     new = layout_labels(build_labels(real, lang, layout, master), size)
     for t, n in zip(today, new):

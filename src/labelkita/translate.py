@@ -392,7 +392,7 @@ def build_labels(labels: list[PhisLabel], lang: Language, layout: Layout,
     malay_indications: MyPhIS indications (normalised) that have no translation yet and that the
     pharmacist chose to print in Malay for now (MyPhIS's own words in the tag); such labels are marked unverified.
     picture_first: leave off selected-language words that the pictures already say (Zar, 2026-12-16;
-    the 8 x 6 cm FiSiCien label keeps today's layout, so the app passes False for it)."""
+    on every label size)."""
     use_usp = pictogram_set == "usp"
     missing: list = []
     out: list[LabelContent] = []
