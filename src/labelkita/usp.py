@@ -52,9 +52,9 @@ USP_ONLY: dict[str, str] = {
     "do_not_refrigerate": "52",    # Do not refrigerate
     "do_not_shake": "53",          # Do not shake
     "avoid_heat_sunlight": "12",   # Do not store near heat or in sunlight
-    "before_food_1h": "05",        # Take 1 hour before meals
-    "before_food_2h": "07",        # Take 2 hours before meals
-    "after_food_1h": "06",         # Take 1 hour after meals
+    "before_food_1h": "05A",       # Take 1 hour before meals (stacked version, Zar 2026-12-16)
+    "before_food_2h": "07A",       # Take 2 hours before meals (stacked)
+    "after_food_1h": "06A",        # Take 1 hour after meals (stacked)
     "after_food_2h": "08",         # Take 2 hours after meals
     "not_with_food": "19",         # Do not take with meals
     "not_at_bedtime": "49",        # Do not take at bedtime
@@ -80,7 +80,68 @@ USP_ONLY: dict[str, str] = {
     "no_smoking": "55",            # Do not smoke
     "no_extra_salt": "62",         # Do not use additional salt
     "check_pulse": "73",           # Check your pulse
+    "wash_hands_before_after": "41",  # Wash hands (before and after use; see COMBINED)
+    # what the medicine is for (Zar, 2026-12-16: these three only)
+    "for_high_blood_pressure": "60",  # For hypertension (high blood pressure)
+    "for_heart": "75",             # For heart problems
+    "for_headache": "74",          # For headaches
 }
+
+# Washing hands before and after use, with the way it is used, is one USP picture:
+# wash hands / use / wash hands again. Off for now: drawn as wide as one picture, its three
+# panels come out much smaller than the two separate pictures (checked with the real GIFs).
+USE_COMBINED = False
+COMBINED: dict[str, str] = {
+    "27": "28",  # insert into rectum
+    "29": "30",  # drops in lower eyelid
+    "31": "32",  # drops in ear
+    "09": "10",  # drops in nose
+    "25": "26",  # insert into vagina
+}
+
+# MyPhIS wording -> USP pictogram, in USP mode, for sentences the phrase list has no
+# kind "usp_pictograms" row for. Checked in order; a sentence can match more than one rule
+# but never both sides of one (e.g. "jangan kunyah" is "do not chew", never "chew").
+# Wording from Zar (2026-12-16).
+_JAM1 = r"(?:1|satu|se)\s*jam"
+_JAM2 = r"(?:2|dua)\s*jam"
+KEYWORDS: list[tuple[str, str]] = [
+    (r"\bjangan\b.*\b(?:kunyah|dikunyah|mengunyah)\b", "do_not_chew"),
+    (r"^(?!.*\bjangan\b).*\b(?:kunyah|dikunyah|mengunyah)\b", "chew"),
+    (r"\bjangan\b.*\b(?:goncang|digoncang|menggoncang)\b", "do_not_shake"),
+    (r"^(?!.*\bjangan\b).*\b(?:goncang|digoncang|menggoncang)\b", "shake_well"),
+    (r"\b(?:kumur|dikumur|berkumur)\b", "gargle"),
+    (r"\bjangan\s+(?:telan|ditelan|menelan)\b", "do_not_swallow"),
+    (rf"\b{_JAM1}\s+sebelum\s+makan", "before_food_1h"),
+    (rf"\b{_JAM2}\s+sebelum\s+makan", "before_food_2h"),
+    (rf"\b{_JAM1}\s+selepas\s+makan", "after_food_1h"),
+    (rf"\b{_JAM2}\s+selepas\s+makan", "after_food_2h"),
+    (r"\bmemandu\b.*\bmengantuk\b|\bmengantuk\b.*\bmemandu\b", "no_driving_if_drowsy"),
+    (r"^(?!.*\bmemandu\b).*\bmengantuk\b", "drowsy"),
+    (r"\b(?:alkohol|arak|minuman\s+keras)\b", "no_alcohol"),
+    (r"\bbasuh\s+tangan\s+sebelum\s+dan\s+selepas\b", "wash_hands_before_after"),
+]
+_KEYWORDS = [(re.compile(p, re.IGNORECASE), n) for p, n in KEYWORDS]
+
+
+def keyword_names(text: str) -> list[str]:
+    """USP pictogram names that a MyPhIS sentence's own words call for (see KEYWORDS)."""
+    t = " ".join(text.split())
+    return [n for rx, n in _KEYWORDS if rx.search(t)]
+
+
+def combine(pictures: list[str], wash_before_after: bool) -> list[str]:
+    """Swap "wash hands" + a way of using it for USP's one wash / use / wash again picture."""
+    if not (USE_COMBINED and wash_before_after):
+        return pictures
+    for i, p in enumerate(pictures):
+        n = p[len(PREFIX):] if p.startswith(PREFIX) else ""
+        both = COMBINED.get(n)
+        if both and image_path(both):
+            out = list(pictures)
+            out[i] = f"{PREFIX}{both}"
+            return [x for x in out if x != f"{PREFIX}41"]
+    return pictures
 
 # USP's "Take n times a day" pictograms (morning, noon, evening, bedtime panels), and the
 # "with meals" versions. Used in place of LabelKita's dose grid, which is never drawn on a

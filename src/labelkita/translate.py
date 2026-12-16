@@ -145,6 +145,8 @@ class _Collector:
             row = self.table.lookup(USP_PICTOGRAMS_KIND, e.key)
             if row is not None and row.pictograms:
                 return self._tokens(row)
+            if e.kind in ("phrase", "route"):  # what the MyPhIS words themselves say (usp.KEYWORDS)
+                return self._tokens(e) + [(n, "") for n in usp.keyword_names(e.key)]
         return self._tokens(e)
 
     def _draw_name(self, name: str) -> str | None:
@@ -163,6 +165,13 @@ class _Collector:
 
     def pictograms(self) -> tuple[list[str], dict[str, str]]:
         """Pictogram names in order of use, and the caption to print under each one that has one."""
+        out, captions = self._pictograms()
+        if self.use_usp:
+            wash = any(n == "wash_hands_before_after" for e in self.used for n, _ in self._picto_tokens(e))
+            out = usp.combine(out, wash)
+        return out, captions
+
+    def _pictograms(self) -> tuple[list[str], dict[str, str]]:
         out: list[str] = []
         captions: dict[str, str] = {}
         for e in list(self.used):
