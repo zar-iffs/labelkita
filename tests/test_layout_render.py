@@ -11,7 +11,13 @@ from labelkita.model import Language, Layout
 from labelkita.phis_reader import read_phis_pdf
 from labelkita.phrases import MASTER_PATH, PhraseTable
 from labelkita.render import render_pdf_bytes, render_preview
-from labelkita.translate import build_labels
+from functools import partial
+
+from labelkita.translate import build_labels as _build_labels
+
+# These tests cover the layout without picture first (the parts picture first builds on).
+# Picture first, the app's default, is covered in test_picture_first.py.
+build_labels = partial(_build_labels, picture_first=False)
 from conftest import FIX
 
 PICTOS = ["morning", "noon", "evening", "night", "before_food",

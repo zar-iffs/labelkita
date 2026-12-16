@@ -59,6 +59,9 @@ def _paint(p: QPainter, label: PlacedLabel, dpi: float) -> None:
         p.setFont(make_font(t.point_size, t.bold))
         p.drawText(_grid(t.rect), text_flags(t.center), t.text)
     for pic in label.pictograms:
+        if pic.name.startswith("grid:"):  # the dose grid, drawn as a picture
+            QSvgRenderer(grid_svg(pic.name[len("grid:"):])).render(p, _grid(pic.rect))
+            continue
         f = pictogram_path(pic.name)
         if f is not None and f.suffix.lower() == ".svg":
             QSvgRenderer(str(f)).render(p, _grid(pic.rect))
