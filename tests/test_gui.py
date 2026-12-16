@@ -442,8 +442,9 @@ def test_problems_stay_until_closed(win, qtbot, monkeypatch, tmp_path):
 
 
 def test_status_message_never_covers_a_control(win, qtbot):
-    """Zar 2026-12-15: the "Ready to print" message covered the Pictograms switch. It now sits in the
-    preview panel's layout, under its heading, and covers nothing."""
+    """Zar 2026-12-15: the "Ready to print" message covered the Pictograms switch. Since 2026-12-16 it sits
+    in the sidebar's layout just above Print (Zar: use the sidebar's spare room), covers nothing, and the
+    sidebar still fits without scrolling."""
     from PySide6.QtCore import QRect
     from PySide6.QtWidgets import QAbstractButton
     win.resize(1280, 680); win.show()
@@ -451,7 +452,10 @@ def test_status_message_never_covers_a_control(win, qtbot):
     win.set_choice(Language.CHINESE, Layout.STANDARD)
     qtbot.wait(30)
     assert win.toast.isVisible() and "Ready to print" in win.message.text()
-    assert not win._side.isAncestorOf(win.toast)
+    assert win._side.isAncestorOf(win.toast) and not win._side_scroll.isAncestorOf(win.toast)
+    assert win.toast.geometry().bottom() < win.print_button.geometry().top()
+    qtbot.wait(30)
+    assert win._side_scroll.verticalScrollBar().maximum() == 0
     toast = QRect(win.toast.mapTo(win, win.toast.rect().topLeft()), win.toast.size())
     for b in win.findChildren(QAbstractButton):
         if b.isVisible() and not win.toast.isAncestorOf(b):
