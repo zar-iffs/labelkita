@@ -97,6 +97,8 @@ QWidget#Segmented {{ background: {SOFT}; border: 1px solid {CARD_BORDER}; border
 QPushButton#Tile {{ background: {SOFT}; border: 1px solid {CARD_BORDER}; border-radius: 12px; }}
 QPushButton#Tile:hover {{ background: {HOVER}; border-color: {OPTION_HOVER_BORDER}; }}
 QPushButton#Tile:checked {{ border: 2px solid {ACCENT}; background: {ACCENT_TINT}; }}
+QPushButton#Tile:disabled {{ background: transparent; border: 1px dashed {DASH}; }}
+QLabel#TileTitle:disabled, QLabel#TileSub:disabled {{ color: {HINT}; }}
 QLabel#TileTitle {{ font-size: 14px; font-weight: 700; }}
 QLabel#TileSub {{ font-size: 11px; color: {MUTED}; }}
 QLabel#TileNote {{ font-size: 12px; color: {MUTED}; }}
