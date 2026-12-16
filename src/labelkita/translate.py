@@ -387,10 +387,12 @@ def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
 def build_labels(labels: list[PhisLabel], lang: Language, layout: Layout,
                  table: PhraseTable, pictogram_set: str = "ours",
                  malay_indications: frozenset[str] = frozenset(),
-                 picture_first: bool = False) -> list[LabelContent]:
+                 picture_first: bool = True) -> list[LabelContent]:
     """pictogram_set: "ours" (LabelKita's own) or "usp" (the imported USP set).
     malay_indications: MyPhIS indications (normalised) that have no translation yet and that the
-    pharmacist chose to print in Malay for now (MyPhIS's own words in the tag); such labels are marked unverified."""
+    pharmacist chose to print in Malay for now (MyPhIS's own words in the tag); such labels are marked unverified.
+    picture_first: leave off selected-language words that the pictures already say (Zar, 2026-12-16;
+    the 8 x 6 cm FiSiCien label keeps today's layout, so the app passes False for it)."""
     use_usp = pictogram_set == "usp"
     missing: list = []
     out: list[LabelContent] = []

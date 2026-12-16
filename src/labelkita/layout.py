@@ -102,11 +102,10 @@ PICTO_BONUS_MM = {Layout.STANDARD: 20.0}
 PICTO_FLOOR_MM = {Layout.STANDARD: 11.0, Layout.LOW_VISION: 15.0}
 PICTO_STEP_MM = 1.0
 PICTO_MIN_MM = 6.0
-# Picture first: the words the pictures say are gone, so pictures may grow much bigger, and the
-# dose grid (then the only thing that says how many) is drawn bigger.
+# Picture first: the words the pictures say are gone, so pictures may grow up to this size (the
+# dose grid is then the first picture in the column).
 PICTO_MM_PF = {Layout.STANDARD: 22.0, Layout.LOW_VISION: 26.0}
 PICTO_BONUS_MM_PF = {Layout.STANDARD: 28.0, Layout.LOW_VISION: 30.0}
-GRID_ALONE = {Layout.STANDARD: Style(16, 10), Layout.LOW_VISION: Style(24, 14)}
 CAPTION_PT = {Layout.STANDARD: 7.0, Layout.LOW_VISION: 10.0}
 # Room left over after everything fits goes to what matters most: the dose line first, then the
 # instructions grow (half a point at a time) up to these sizes. They never grow past
@@ -428,8 +427,6 @@ def _layout_at(c: LabelContent, size: LabelSize, picto_mm: float,
     grow: then let the dose line and instructions use the room left over (GROW_PT)."""
     roles = {r for r, _ in c.lines}
     styles = LOW_VISION_SECOND if c.layout is Layout.LOW_VISION and "dose" in roles else STYLES[c.layout]
-    if c.picture_first and GRID_ROLE in roles and not any(r == "dose" and t for r, t in c.lines):
-        styles = {**styles, GRID_ROLE: GRID_ALONE[c.layout]}
     lines = [(r, t) for r, t in c.lines if t]
     avail_h = size.height - 2 * MARGIN
 

@@ -959,7 +959,8 @@ class MainWindow(QMainWindow):
         lang, layout = self.lang_box.currentData(), self.layout_box.currentData()
         try:
             contents = build_labels(self._labels, lang, layout, self.table, self.pictogram_set,
-                                    frozenset(self._malay_indications))
+                                    frozenset(self._malay_indications),
+                                    picture_first=self.label_size is LabelSize.STANDARD_90x60)
         except UnknownPhrases as e:
             self._status(f"{len(e.missing)} item(s) need a translation before printing.", "warn")
             self._ask_unknown(e.missing)

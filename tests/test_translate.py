@@ -3,7 +3,13 @@ import pytest
 from labelkita.model import Language, Layout, UnknownPhrases
 from labelkita.phis_reader import read_phis_pdf
 from labelkita.phrases import PhraseTable
-from labelkita.translate import build_labels
+from functools import partial
+
+from labelkita.translate import build_labels as _build_labels
+
+# These tests cover the layout without picture first, which the 8 x 6 cm FiSiCien label keeps.
+# Picture first (the 9 x 6 cm default) is covered in test_picture_first.py.
+build_labels = partial(_build_labels, picture_first=False)
 from conftest import FIX
 
 ALL_ROLES = {"facility", "patient", "ic_rn", "drug", "dose", "indication", "quantity_date", "warning"}
