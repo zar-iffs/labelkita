@@ -31,6 +31,7 @@ Kept short so what matters stands out (2026-12-16):
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 from .dose_grid import DEFAULT_RULE, ROLE as GRID_ROLE, TIMES, dose_grid
 from .instruction import parse_instruction
@@ -47,6 +48,19 @@ _MALAY_TEMPLATES = {"dose_line": "{dose} {unit}, {tpd} kali sehari", "dose_line_
 MALAY_INDICATION = "Untuk: {x}"  # the indication in MyPhIS's own Malay words, in the check line
 OMIT_KIND = "omit"
 USP_PICTOGRAMS_KIND = "usp_pictograms"  # which USP pictograms show a MyPhIS wording in USP mode  # a MyPhIS sentence that is left off every label
+
+
+# Picture first (preview, 2026-12-16): a selected-language line is left off when the pictures on
+# the label already say all of it; the small Malay check line still has the MyPhIS wording.
+# Words stay for MyPhIS wording that says more than its picture does:
+KEEP_WORDS = {
+    "dalam telinga kanan dan kiri",                  # the ear picture does not show "both ears"
+    "jangan berhenti ambil ubat dengan tiba-tiba",   # a calendar is not "do not stop suddenly"
+    "basuh tangan sebelum dan selepas guna",         # the tap does not show "before and after"
+}
+# Pictures that show how the medicine goes in: with one drawn, the dose line drops its verb.
+ROUTE_PICTOGRAMS = {"inject_under_skin", "insert_rectal", "ear_drops", "eye_drops", "nose_spray",
+                    "inhaler", "apply_on_skin", "under_tongue"}
 
 
 def omitted(table: PhraseTable, text: str) -> bool:
@@ -92,8 +106,10 @@ def _dedupe(items: list[tuple[str, str]], words: list[str], table: PhraseTable) 
 
 
 class _Collector:
-    def __init__(self, table: PhraseTable, lang: Language, required: bool, use_usp: bool = False):
+    def __init__(self, table: PhraseTable, lang: Language, required: bool, use_usp: bool = False,
+                 picture_first: bool = False):
         self.table, self.lang, self.required, self.use_usp = table, lang, required, use_usp
+        self.picture_first = picture_first
         self.missing: list[tuple[str, str, object]] = []
         self.used: list[PhraseEntry] = []
 
@@ -116,6 +132,23 @@ class _Collector:
                 self.missing.append(item)
             return ""
         return fallback if fallback is not None else key
+
+    def said_by_pictures(self, kind: str, key: str) -> bool:
+        """Picture first: every pictogram of this MyPhIS wording is drawn in the chosen set, and
+        its wording says nothing more than the pictures (KEEP_WORDS)."""
+        if not self.picture_first or norm(key) in {norm(k) for k in KEEP_WORDS}:
+            return False
+        e = self.table.lookup(kind, key)
+        toks = self._picto_tokens(e) if e else []
+        return bool(toks) and all(self._draw_name(n) is not None for n, _ in toks)
+
+    def get_words(self, kind: str, key: str) -> str:
+        """Like get(), but no words when the pictures say it all (the pictograms still show)."""
+        w = self.get(kind, key)
+        return "" if w and self.said_by_pictures(kind, key) else w
+
+    def drawn(self) -> set[str]:
+        return {n for e in self.used for n, _ in self._picto_tokens(e) if self._draw_name(n) is not None}
 
     def _usp_words(self, key: str, e: PhraseEntry) -> str:
         """Words for a "-" phrase when the USP set has no pictogram for it: kind "usp_words" in
@@ -202,9 +235,12 @@ def _instruction(label: PhisLabel, c: _Collector) -> tuple[str, list[str]]:
     """Returns (dose line, other instructions). The dose line carries the numbers."""
     s = parse_instruction([label.dose_line])
     sep = _SEP.get(c.lang, ", ")
+    items = _instruction_items(label, c.table)
+    words = [c.get_words(kind, key) for kind, key in items]
+    no_verb = omitted_verb(c.table, s.verb) or (c.picture_first and bool(ROUTE_PICTOGRAMS & c.drawn()))
     dose = ""
     if s.dose:
-        verb = "" if omitted_verb(c.table, s.verb) else c.get("verb", s.verb)
+        verb = "" if no_verb else c.get("verb", s.verb)
         unit = c.get("unit", s.unit)
         if s.times_per_day:
             tpl = c.get("template", "dose_line", _MALAY_TEMPLATES["dose_line"])
@@ -212,12 +248,10 @@ def _instruction(label: PhisLabel, c: _Collector) -> tuple[str, list[str]]:
         else:
             tpl = c.get("template", "dose_line_no_freq", _MALAY_TEMPLATES["dose_line_no_freq"])
             body = tpl.format(dose=s.dose, unit=unit) if tpl else ""
-        if body and omitted_verb(c.table, s.verb):  # e.g. "Ambil" (take): the numbers say it
+        if body and no_verb:  # e.g. "Ambil" (take): the numbers say it; or a picture shows how
             dose = body
         else:
             dose = f"{verb}{_COLON.get(c.lang, ': ')}{body}" if verb and body else ""
-    items = _instruction_items(label, c.table)
-    words = [c.get(kind, key) for kind, key in items]
     extra = [w for w, k in zip(words, _dedupe(items, words, c.table)) if k]
     if not s.dose:  # no recognised dose: the whole wording goes in the prominent line
         return sep.join(extra), []
@@ -274,9 +308,9 @@ def _usp_schedule(slots, ours: list[str], pics: list[str]) -> list[str]:
 
 def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
          missing: list, use_usp: bool = False,
-         malay_indications: frozenset[str] = frozenset()) -> list[LabelContent]:
+         malay_indications: frozenset[str] = frozenset(), picture_first: bool = False) -> list[LabelContent]:
     malay = lang is Language.MALAY
-    c = _Collector(table, lang, required=not malay, use_usp=use_usp)
+    c = _Collector(table, lang, required=not malay, use_usp=use_usp, picture_first=picture_first and not malay)
     sep = _SEP.get(lang, ", ")
 
     malay_for_now = False
@@ -293,7 +327,7 @@ def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
     else:
         dose, extra = _instruction(label, c)
         instruction = sep.join(extra)
-        notes = sep.join(x for x in (c.get("phrase", n) for n in sentences(label.notes)
+        notes = sep.join(x for x in (c.get_words("phrase", n) for n in sentences(label.notes)
                                      if not omitted(table, n)) if x)
         indication = ""
         if label.indication and norm(label.indication) in malay_indications:
@@ -319,6 +353,8 @@ def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
         grid = dose_grid(slots.dose, slots.unit, slots.times_per_day, pics)
     if grid:  # the grid shows the times, so the separate time-of-day pictograms go
         pics = [p for p in pics if p not in TIMES]
+        if c.picture_first:  # the grid shows how many and when: the dose line's words go
+            dose = ""
     how = ([("dose", dose)] + ([(GRID_ROLE, grid)] if grid else [])
            + ([("instruction", instruction)] if instruction else [])
            + ([("notes", notes)] if notes else []))
@@ -333,18 +369,19 @@ def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
         # label 1: what it is (and the Malay original for checking); label 2: only how to take it
         first = [facility, patient, ids, drug, *ind, *originals, supply, warn]
         second = [patient, drug, *ind, *how]  # a small repeat of what it's for
-        out = [LabelContent(first, [], unverified, lang, layout),
-               LabelContent(second, pics, unverified, lang, layout, captions)]
+        out = [LabelContent(first, [], unverified, lang, layout, picture_first=c.picture_first),
+               LabelContent(second, pics, unverified, lang, layout, captions, c.picture_first)]
     else:
         lines = [facility, patient, ids, drug, *ind, *how, *originals, supply, warn]
-        out = [LabelContent(lines, pics, unverified, lang, layout, captions)]
+        out = [LabelContent(lines, pics, unverified, lang, layout, captions, c.picture_first)]
     missing.extend(m for m in c.missing if m not in missing)
     return out
 
 
 def build_labels(labels: list[PhisLabel], lang: Language, layout: Layout,
                  table: PhraseTable, pictogram_set: str = "ours",
-                 malay_indications: frozenset[str] = frozenset()) -> list[LabelContent]:
+                 malay_indications: frozenset[str] = frozenset(),
+                 picture_first: bool = False) -> list[LabelContent]:
     """pictogram_set: "ours" (LabelKita's own) or "usp" (the imported USP set).
     malay_indications: MyPhIS indications (normalised) that have no translation yet and that the
     pharmacist chose to print in Malay for now (MyPhIS's own words in the tag); such labels are marked unverified."""
@@ -352,7 +389,11 @@ def build_labels(labels: list[PhisLabel], lang: Language, layout: Layout,
     missing: list = []
     out: list[LabelContent] = []
     for label in labels:
-        out.extend(_one(label, lang, layout, table, missing, use_usp, malay_indications))
+        new = _one(label, lang, layout, table, missing, use_usp, malay_indications, picture_first)
+        if picture_first and lang is not Language.MALAY:
+            today = _one(label, lang, layout, table, [], use_usp, malay_indications)
+            new = [replace(n, today=t) for n, t in zip(new, today)]
+        out.extend(new)
     if missing:
         raise UnknownPhrases(missing)
     return out

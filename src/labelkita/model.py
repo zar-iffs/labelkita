@@ -78,6 +78,8 @@ class LabelContent:
     language: Language
     layout: Layout
     captions: dict[str, str] = field(default_factory=dict)  # pictogram name -> small text under it
+    picture_first: bool = False  # words the pictures already say are left off; pictures grow
+    today: "LabelContent | None" = None  # picture first: the same label as today, whose word sizes are the floor
 
 
 class ReadError(Exception):

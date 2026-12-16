@@ -102,6 +102,11 @@ PICTO_BONUS_MM = {Layout.STANDARD: 20.0}
 PICTO_FLOOR_MM = {Layout.STANDARD: 11.0, Layout.LOW_VISION: 15.0}
 PICTO_STEP_MM = 1.0
 PICTO_MIN_MM = 6.0
+# Picture first: the words the pictures say are gone, so pictures may grow much bigger, and the
+# dose grid (then the only thing that says how many) is drawn bigger.
+PICTO_MM_PF = {Layout.STANDARD: 22.0, Layout.LOW_VISION: 26.0}
+PICTO_BONUS_MM_PF = {Layout.STANDARD: 28.0, Layout.LOW_VISION: 30.0}
+GRID_ALONE = {Layout.STANDARD: Style(16, 10), Layout.LOW_VISION: Style(24, 14)}
 CAPTION_PT = {Layout.STANDARD: 7.0, Layout.LOW_VISION: 10.0}
 # Room left over after everything fits goes to what matters most: the dose line first, then the
 # instructions grow (half a point at a time) up to these sizes. They never grow past
@@ -333,6 +338,11 @@ def _layout(c: LabelContent, size: LabelSize) -> PlacedLabel:
     ensure_fonts()
     if not c.pictograms:
         return _layout_at(c, size, 0.0, grow=True)
+    if c.picture_first and c.today is not None:
+        pf = _layout_picture_first(c, size)
+        if pf is not None:
+            return pf
+        return _layout(replace(c, picture_first=False, today=None), size)  # as big as today
     base = _layout_at(c, size, PICTO_FLOOR_MM[c.layout])
     best = None
     s = PICTO_MM[c.layout]
@@ -367,12 +377,57 @@ def _layout(c: LabelContent, size: LabelSize) -> PlacedLabel:
     return best
 
 
+def _n_lines(t: PlacedText) -> int:
+    one = QFontMetricsF(make_font(t.point_size, t.bold), _device()).height() / (MEASURE_DPI / 25.4)
+    h = t.rect.height() - (2 * TAG_INSET_Y if t.tag else 0.0)
+    return max(1, round(h / one))
+
+
+def _layout_picture_first(c: LabelContent, size: LabelSize) -> PlacedLabel | None:
+    """Pictures first: the biggest pictures (PICTO_BONUS_MM_PF down to the floor) at which every
+    line of words is still at least as big as on today's label and no line takes more lines than
+    it does there (a clinic name never wraps). Then the dose line and instructions grow into
+    what is left. None if no size works (the usual layout is used)."""
+    try:
+        ref = _layout(replace(c.today, today=None), size)
+    except DoesNotFit:
+        return None
+    floor: dict[str, float] = {}
+    lines_ref: dict[str, int] = {}
+    for t in ref.texts:
+        if t.role == GRID_ROLE:
+            continue
+        floor[t.role] = min(floor.get(t.role, 99.0), t.point_size)
+        lines_ref[t.role] = max(lines_ref.get(t.role, 0), _n_lines(t))
+    shown = [(r, t) for r, t in c.lines if t]
+    roles = {r for r, _ in c.lines}
+    styles = LOW_VISION_SECOND if c.layout is Layout.LOW_VISION and "dose" in roles else STYLES[c.layout]
+    mins = [max(floor.get(r, styles[r].min_pt), styles[r].min_pt) if r != GRID_ROLE else styles[r].min_pt
+            for r, _ in shown]
+    s = PICTO_BONUS_MM_PF.get(c.layout, PICTO_MM_PF[c.layout])
+    while s >= PICTO_FLOOR_MM[c.layout] - 1e-9:
+        try:
+            pl = _layout_at(c, size, s, mins, grow=True, all_roles=True)
+            if (not ref.pictograms or pl.pictograms[0].rect.width() >= ref.pictograms[0].rect.width() - 1e-6) \
+                    and all(_n_lines(t) <= lines_ref.get(t.role, 99) or t.role in ("dose", "instruction", "notes")
+                   for t in pl.texts if t.role != GRID_ROLE) \
+                    and all(t.point_size >= floor.get(t.role, 0) - 1e-9 for t in pl.texts if t.role != GRID_ROLE):
+                return pl
+        except DoesNotFit:
+            pass
+        s -= PICTO_STEP_MM
+    return None
+
+
 def _layout_at(c: LabelContent, size: LabelSize, picto_mm: float,
-               min_pts: list[float] | None = None, grow: bool = False) -> PlacedLabel:
+               min_pts: list[float] | None = None, grow: bool = False,
+               all_roles: bool = False) -> PlacedLabel:
     """min_pts: no line may shrink below these sizes (DoesNotFit if it would).
     grow: then let the dose line and instructions use the room left over (GROW_PT)."""
     roles = {r for r, _ in c.lines}
     styles = LOW_VISION_SECOND if c.layout is Layout.LOW_VISION and "dose" in roles else STYLES[c.layout]
+    if c.picture_first and GRID_ROLE in roles and not any(r == "dose" and t for r, t in c.lines):
+        styles = {**styles, GRID_ROLE: GRID_ALONE[c.layout]}
     lines = [(r, t) for r, t in c.lines if t]
     avail_h = size.height - 2 * MARGIN
 
@@ -384,6 +439,8 @@ def _layout_at(c: LabelContent, size: LabelSize, picto_mm: float,
 
     text_w *= 0.98  # small safety margin; text is drawn in exactly the width it was measured in
     pts = [styles[r].pt for r, _ in lines]
+    if all_roles and min_pts is not None:  # picture first: start no smaller than today's label
+        pts = [max(p, m) for p, m in zip(pts, min_pts)]
 
     def shown():
         return [t if r == GRID_ROLE else _with_breaks(r, t, pt, styles[r].bold, text_w) for (r, t), pt in zip(lines, pts)]
@@ -402,7 +459,7 @@ def _layout_at(c: LabelContent, size: LabelSize, picto_mm: float,
     while sum(hs) + GAP * (len(lines) - 1) > avail_h:
         shrunk = False
         for i, (r, _) in enumerate(lines):
-            lowest = styles[r].min_pt if min_pts is None or r not in KEY_ROLES else min_pts[i]
+            lowest = styles[r].min_pt if min_pts is None or (r not in KEY_ROLES and not all_roles) else min_pts[i]
             if pts[i] - STEP >= lowest - 1e-9:
                 pts[i] -= STEP
                 shrunk = True
