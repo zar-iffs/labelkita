@@ -105,8 +105,8 @@ def test_malay_keeps_phis_wording_and_never_blocks(labels, tmp_path, layout):
     assert "instruction_ms" not in {r for r, _ in lines}
 
 
-def test_tamil_hearing_shows_pictograms_and_short_text(labels, t):
-    [c] = build_labels([labels[0]], Language.TAMIL, Layout.HEARING, t)
+def test_tamil_standard_shows_pictograms_and_short_text(labels, t):
+    [c] = build_labels([labels[0]], Language.TAMIL, Layout.STANDARD, t)
     assert ("dose", "TA-take: TA 1 TA-tablet x2") in c.lines and ("instruction", "TA-after food") in c.lines
     assert c.pictograms == ["after_food"]
 
@@ -198,7 +198,7 @@ def test_real_insulin_label_in_chinese(real, master):
 
 
 def test_real_insulin_label_in_malay_keeps_all_wording(real, master):
-    [c] = build_labels([real[0]], Language.MALAY, Layout.HEARING, master)
+    [c] = build_labels([real[0]], Language.MALAY, Layout.STANDARD, master)
     assert ("instruction", "Dibawah Kulit") in c.lines
     assert ("notes", "Suntik 30 minit SEBELUM makan. Simpan dalam petisejuk (2-8 C). Jangan Dibekukan.") in c.lines
     assert c.captions == {"before_food_30min": "30 minit", "refrigerate": "2-8°C"}
@@ -240,7 +240,7 @@ def test_dose_grid_default_rule_and_named_times():
 
 @pytest.mark.parametrize("lang", [Language.CHINESE, Language.TAMIL, Language.MALAY])
 def test_real_labels_get_dose_grid_only_for_tablets(real, master, lang):
-    grids = [dict(c.lines).get("dose_grid", "") for c in build_labels(real, lang, Layout.HEARING, master)]
+    grids = [dict(c.lines).get("dose_grid", "") for c in build_labels(real, lang, Layout.STANDARD, master)]
     assert grids == ["", "6|||", "", "", "1|||"]
 
 

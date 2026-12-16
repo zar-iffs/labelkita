@@ -97,7 +97,7 @@ def test_usp_mode_swaps_pictograms_and_never_mixes(home, tmp_path, real):
 def test_usp_mode_without_import_gives_words_only(home, real):
     master = PhraseTable.load(MASTER_PATH, None)
     for label in real:
-        for c in build_labels([label], Language.TAMIL, Layout.HEARING, master, "usp"):
+        for c in build_labels([label], Language.TAMIL, Layout.STANDARD, master, "usp"):
             assert c.pictograms == []
 
 
@@ -113,7 +113,7 @@ def test_usp_labels_render(home, tmp_path, real, qtbot):
     from labelkita.render import render_pdf_bytes, render_preview
     usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs()))
     master = PhraseTable.load(MASTER_PATH, None)
-    contents = build_labels(real, Language.CHINESE, Layout.HEARING, master, "usp")
+    contents = build_labels(real, Language.CHINESE, Layout.STANDARD, master, "usp")
     placed = [layout_label(c, LabelSize.STANDARD_90x60) for c in contents]
     assert render_pdf_bytes(placed, LabelSize.STANDARD_90x60).startswith(b"%PDF")
     assert not render_preview(placed[0], 100).isNull()
@@ -153,7 +153,7 @@ def test_choosing_usp_asks_for_the_licence_then_the_zip(home, tmp_path, qtbot, m
     assert w.pictogram_set == "usp" and w.usp_button.text() == "Re-import USP set"
     assert json.loads((tmp_path / "settings.json").read_text())["pictogram_set"] == "usp"
     w.open_pdf(FIX / "sample-3-meds.pdf")
-    w.set_choice(Language.CHINESE, Layout.HEARING)
+    w.set_choice(Language.CHINESE, Layout.STANDARD)
     assert w.preview_count() == 3
     assert all(p.name.startswith("usp:") for pl in w._placed for p in pl.pictograms)
 
@@ -186,9 +186,9 @@ def test_usp_labels_have_no_dose_grid(home, tmp_path):
     usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs()))
     labels = read_phis_pdf(FIX / "sample-3-meds.pdf")
     t = PhraseTable.load(FIX / "phrases-test.csv", None)
-    ours = build_labels(labels, Language.CHINESE, Layout.HEARING, t)
+    ours = build_labels(labels, Language.CHINESE, Layout.STANDARD, t)
     assert any(r == ROLE for c in ours for r, _ in c.lines)  # our set shows the grid
-    for c in build_labels(labels, Language.CHINESE, Layout.HEARING, t, "usp"):
+    for c in build_labels(labels, Language.CHINESE, Layout.STANDARD, t, "usp"):
         assert ROLE not in {r for r, _ in c.lines}
         assert all(p.startswith("usp:") for p in c.pictograms)
 
@@ -202,8 +202,8 @@ def test_usp_pictogram_is_as_wide_as_ours_and_keeps_its_shape(home, tmp_path, re
     usp.import_zip(make_zip(tmp_path / "p.zip", all_usp_gifs(), data))
     master = PhraseTable.load(MASTER_PATH, None)
     insulin = real[0]
-    ours = layout_label(build_labels([insulin], Language.CHINESE, Layout.HEARING, master)[0], LabelSize.STANDARD_90x60)
-    theirs = layout_label(build_labels([insulin], Language.CHINESE, Layout.HEARING, master, "usp")[0],
+    ours = layout_label(build_labels([insulin], Language.CHINESE, Layout.STANDARD, master)[0], LabelSize.STANDARD_90x60)
+    theirs = layout_label(build_labels([insulin], Language.CHINESE, Layout.STANDARD, master, "usp")[0],
                           LabelSize.STANDARD_90x60)
     assert theirs.pictograms
     for p in theirs.pictograms:
@@ -219,7 +219,7 @@ def test_zooming_usp_labels_draws_the_gif_unchanged(home, tmp_path, qtbot):
     w = _window(qtbot, tmp_path)
     w.pictogram_set = "usp"
     w.open_pdf(FIX / "sample-3-meds.pdf")
-    w.set_choice(Language.CHINESE, Layout.HEARING)
+    w.set_choice(Language.CHINESE, Layout.STANDARD)
     assert w.preview_count() == 3
     for z in (50, 400, None):
         w.set_zoom(z)

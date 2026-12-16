@@ -70,9 +70,6 @@ STYLES: dict[Layout, dict[str, Style]] = {
     Layout.STANDARD: {**_SMALL, "drug": Style(8.5, 6, bold=True), "dose": Style(12, 8, bold=True),
                       "instruction": Style(10, 7, bold=True), "notes": Style(7, 5),
                       "indication": Style(9, 5, bold=True)},
-    Layout.HEARING: {**_SMALL, "drug": Style(9, 7, bold=True), "dose": Style(15, 9, bold=True),
-                     "instruction": Style(12, 7.5, bold=True), "notes": Style(8, 5.5),
-                     "indication": Style(10, 5, bold=True)},
     Layout.LOW_VISION: {**_SMALL, "patient": Style(7, 5.5), "drug": Style(16, 12, bold=True),
                         "dose": Style(24, 12, bold=True), "instruction": Style(20, 12, bold=True),
                         "notes": Style(12, 7, bold=True),
@@ -80,7 +77,6 @@ STYLES: dict[Layout, dict[str, Style]] = {
 }
 # The dose grid is a drawing: for it, pt and min_pt are its height in millimetres.
 STYLES[Layout.STANDARD][GRID_ROLE] = Style(10, 7)
-STYLES[Layout.HEARING][GRID_ROLE] = Style(13, 8)
 STYLES[Layout.LOW_VISION][GRID_ROLE] = Style(18, 10)
 # Low vision label 2 is about how to take the medicine; the drug name is already big on label 1.
 LOW_VISION_SECOND = {**STYLES[Layout.LOW_VISION], "drug": Style(9, 7, bold=True),
@@ -100,16 +96,17 @@ TAG_INSET_Y = TAG_PAD_Y + TAG_FRAME
 # at which no line of words is smaller than with PICTO_FLOOR_MM pictograms (words come first).
 # A USP pictogram is drawn this wide too (taller, because its English caption sits under the
 # picture), so both sets look about the same size.
-PICTO_MM = {Layout.STANDARD: 16.0, Layout.HEARING: 20.0, Layout.LOW_VISION: 22.0}
-PICTO_FLOOR_MM = {Layout.STANDARD: 11.0, Layout.HEARING: 15.0, Layout.LOW_VISION: 15.0}
+PICTO_MM = {Layout.STANDARD: 16.0, Layout.LOW_VISION: 22.0}
+# Standard pictures may then grow up to this size, but only into room no words would use.
+PICTO_BONUS_MM = {Layout.STANDARD: 20.0}
+PICTO_FLOOR_MM = {Layout.STANDARD: 11.0, Layout.LOW_VISION: 15.0}
 PICTO_STEP_MM = 1.0
 PICTO_MIN_MM = 6.0
-CAPTION_PT = {Layout.STANDARD: 7.0, Layout.HEARING: 8.0, Layout.LOW_VISION: 10.0}
+CAPTION_PT = {Layout.STANDARD: 7.0, Layout.LOW_VISION: 10.0}
 # Room left over after everything fits goes to what matters most: the dose line first, then the
 # instructions grow (half a point at a time) up to these sizes. They never grow past
 # what fits or onto more lines than before, and a line that had to shrink never grows.
 GROW_PT = {Layout.STANDARD: {"dose": 15, "instruction": 12},
-           Layout.HEARING: {"dose": 18, "instruction": 14},
            Layout.LOW_VISION: {"dose": 28, "instruction": 22}}
 # Bigger pictograms may not make these lines smaller; the small print (clinic, IC number, quantity,
 # Malay check line, warning) may shrink to its own minimum to make room for them.
@@ -337,6 +334,7 @@ def _layout(c: LabelContent, size: LabelSize) -> PlacedLabel:
     if not c.pictograms:
         return _layout_at(c, size, 0.0, grow=True)
     base = _layout_at(c, size, PICTO_FLOOR_MM[c.layout])
+    best = None
     s = PICTO_MM[c.layout]
     while s > PICTO_FLOOR_MM[c.layout] + 1e-9:
         try:
@@ -344,11 +342,29 @@ def _layout(c: LabelContent, size: LabelSize) -> PlacedLabel:
             # nor may the dose line or instructions break onto more lines than with floor pictograms
             if all(b.rect.height() <= f.rect.height() + 0.05 for b, f in zip(big.texts, base.texts)
                    if b.role in ("dose", "instruction")):
-                return _layout_at(c, size, s, [t.point_size for t in base.texts], grow=True)
+                best = _layout_at(c, size, s, [t.point_size for t in base.texts], grow=True)
+                break
         except DoesNotFit:
             pass
         s -= PICTO_STEP_MM
-    return _layout_at(c, size, PICTO_FLOOR_MM[c.layout], grow=True)
+    if best is None:
+        best = _layout_at(c, size, PICTO_FLOOR_MM[c.layout], grow=True)
+        s = PICTO_FLOOR_MM[c.layout]
+    # Bonus room: pictures may grow further (up to PICTO_BONUS_MM) only if every line of words,
+    # small print included, stays exactly as big as it is now.
+    pts = [t.point_size for t in best.texts]
+    top = PICTO_BONUS_MM.get(c.layout, 0.0)
+    if best.pictograms and abs(best.pictograms[0].rect.width() - s) < 1e-6:  # not held back by the label's height
+        b = top
+        while b > s + 1e-9:
+            try:
+                bonus = _layout_at(c, size, b, pts, grow=True)
+                if all(abs(x.point_size - p) < 1e-9 for x, p in zip(bonus.texts, pts)):
+                    return bonus
+            except DoesNotFit:
+                pass
+            b -= PICTO_STEP_MM
+    return best
 
 
 def _layout_at(c: LabelContent, size: LabelSize, picto_mm: float,

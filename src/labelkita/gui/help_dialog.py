@@ -10,8 +10,8 @@ HOW = [
     ("Save the label from MyPhIS", "Print or save the patient's medicine labels as a PDF from MyPhIS, as you do today."),
     ("Drop it in", "Drag the PDF onto the window (one file at a time) or click the drop area to browse."),
     ("Choose language and layout", "Chinese or Tamil (Semai is coming soon). Standard keeps the usual label; Low vision prints two "
-     "large-print labels per medicine (what it is, then how to take it); Hearing impaired uses pictures and "
-     "short wording."),
+     "large-print labels per medicine (what it is, then how to take it). Deaf patients who read get the "
+     "Standard label, with its big dose line and pictures."),
     ("Check the preview", "Every label is shown at about real size. The small Malay line lets you check the "
      "translation against the original."),
     ("Print", "Print straight to the label printer. The new label replaces the MyPhIS label."),
@@ -37,12 +37,12 @@ FAQ = [
      "Use Contribute (the pen icon). Add the Malay wording exactly as MyPhIS prints it, with its translation, "
      "then export your contributions and send the file to the phrase list keeper."),
     ("What about fully blind patients?",
-     "Click 'Blind or sign language? LUMOKU' beside 'Choose a layout'. It opens KKM's LUMOKU website in "
+     "Click 'Blind or Deaf (BIM)? LUMOKU' beside 'Choose a layout'. It opens KKM's LUMOKU website in "
      "your browser, where you make their QR label as usual. Only the website's address is opened; no "
      "patient details are sent."),
     ("Can deaf patients get a sign-language video?",
      "Yes, from the same LUMOKU link: LUMOKU's QR links to a Malaysian Sign Language video. You can print "
-     "LabelKita's Hearing impaired label as well, for the pictures."),
+     "LabelKita's Standard label as well, for the big dose line and pictures."),
     ("When is Semai coming?",
      "When its phrase list has been written and checked. Until then it is shown but can't be chosen.")
 ]

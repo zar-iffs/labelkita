@@ -28,15 +28,15 @@ from .unknown_phrases_dialog import UnknownPhrasesDialog
 # A 4th field "soon" = shown, but can't be chosen yet.
 LANGS = [(Language.CHINESE, "中文", "Chinese"), (Language.TAMIL, "தமிழ்", "Tamil"),
          (Language.SEMAI, "Semai", "Coming soon", "soon")]  # no Semai phrase list yet
-LAYOUTS = [(Layout.STANDARD, "Standard", "Same label, translated"),
-           (Layout.LOW_VISION, "Low vision", "Large print, 2 labels per medicine"),
-           (Layout.HEARING, "Hearing impaired", "Pictures and short wording")]
-# Blind patients (and deaf patients who use sign language) are sent to KKM's LUMOKU site, which makes QR
+LAYOUTS = [(Layout.STANDARD, "Standard", "Translated, big dose and pictures"),
+           (Layout.LOW_VISION, "Low vision", "Large print, 2 labels per medicine")]
+# There is no separate hearing-impaired layout: the Standard label already has the big dose line and
+# pictures. Blind patients (and deaf patients who use sign language) are sent to KKM's LUMOKU site, which makes QR
 # labels (LUMOKU 2.0: QR to a Malaysian Sign Language video). Only the plain address is opened: nothing
 # about the patient is put in it or sent, so patient data stays on this computer.
 LUMOKU_URL = "https://label.idqumc.com/"
-LUMOKU_LINK = "Blind or sign language? LUMOKU ↗"
-LUMOKU_TIP = ("For blind patients, or deaf patients who use sign language: opens KKM's LUMOKU website in "
+LUMOKU_LINK = "Blind or Deaf (BIM)? LUMOKU ↗"  # BIM = Bahasa Isyarat Malaysia (sign language)
+LUMOKU_TIP = ("For blind patients, or deaf patients who use Malaysian Sign Language (BIM): opens KKM's LUMOKU website in "
               "your browser to make a QR label. No patient details are sent.")
 LUMOKU_OPENED = ("Opened LUMOKU in your web browser. No patient details were sent; enter the medicines "
                  "there by hand.")
@@ -68,7 +68,7 @@ PREVIEW_MIN_W, PREVIEW_MAX_W = 260, 420  # card width range in screen points (Fi
 ZOOM_STEPS = (50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400)
 SCREEN_PT_PER_MM = 96 / 25.4
 SECTION_GAP = 8  # extra room between the sidebar's sections
-SIDEBAR_WIDTH = 390  # fits "Hearing impaired · Pictures and short wording" on one line at 100%
+SIDEBAR_WIDTH = 390  # room for the language tiles and "Blind or Deaf (BIM)? LUMOKU" at 100%
 PREFERRED_W, PREFERRED_H = 1320, 860
 MIN_W, MIN_H = 860, 560
 SMALL_SCREEN_W, SMALL_SCREEN_H = 1280, 760  # below this (after scaling) the window opens maximised
