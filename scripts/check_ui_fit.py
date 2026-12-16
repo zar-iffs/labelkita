@@ -135,6 +135,12 @@ def main(argv=None) -> int:
         for kind, text in messages:
             win._status(text, kind)
             check(win, f"main window, {kind} message")
+            # the message sits above Print in the sidebar: it must not push the steps into scrolling
+            app.processEvents()
+            print(f"{tag} {skin}: with {kind} message, sidebar "
+                  + (f"scrolls by {sb.maximum()} px" if sb.maximum() else "fits without scrolling")
+                  + f" (compact level {win._compact}), message "
+                  + ("above Print" if win._side.isAncestorOf(win.toast) else "under Check and print"), file=sys.stderr)
         win.usp_button.setText("Re-import USP set")
         check(win, "main window, USP set imported")
         # the smallest the window may be made

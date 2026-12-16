@@ -152,9 +152,11 @@ class OptionCard(QPushButton):
 
 
 class Toast(QFrame):
-    """A quiet status strip at the top of the preview panel, in the layout, so it never covers a control.
-    Good news fades away by itself; problems stay until the pharmacist closes them or something changes."""
+    """A quiet status card at the foot of the sidebar, just above Print, in the layout, so it never covers a
+    control. Good news fades away by itself; problems stay until the pharmacist closes them or something
+    changes. `shown` tells the sidebar to make room for it (or take the room back)."""
     OK_SECONDS = 5
+    shown = Signal(bool)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -170,6 +172,12 @@ class Toast(QFrame):
         self._timer = QTimer(self); self._timer.setSingleShot(True); self._timer.timeout.connect(self.hide)
         self.hide()
 
+    def setVisible(self, visible: bool) -> None:
+        was = self.isVisibleTo(self.parentWidget()) if self.parentWidget() else self.isVisible()
+        super().setVisible(visible)
+        if was != visible and not getattr(self, "_moving", False):
+            self.shown.emit(visible)
+
     def show_message(self, text: str, kind: str) -> None:
         for w in (self, self.label):
             w.setProperty("kind", kind)
@@ -181,6 +189,8 @@ class Toast(QFrame):
             return
         if kind in ("ok", ""):
             self._timer.start(int(self.OK_SECONDS * 1000))
+        if self.isVisibleTo(self.parentWidget()) if self.parentWidget() else False:
+            self.shown.emit(True)  # new words, maybe more lines: the sidebar measures again
         self.show()
 
 
@@ -507,6 +517,7 @@ class MainWindow(QMainWindow):
         side_v.addWidget(self._side_scroll, 1)
         bottom = QVBoxLayout(); bottom.setContentsMargins(20, 6, 20, 16); bottom.setSpacing(8)
         side_v.addLayout(bottom)
+        self._bottom = bottom
         self.close_button = QPushButton("Clear"); self.close_button.setObjectName("Link")
         self.close_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.close_button.setToolTip("Close this patient's PDF")
@@ -604,6 +615,10 @@ class MainWindow(QMainWindow):
         self.print_button.setIcon(icon("print", theme.colors()["ICON_FG"], 22)); self.print_button.setIconSize(QSize(22, 22))
         self.print_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.print_button.clicked.connect(self.print_labels)
+        # status messages sit just above Print, in the sidebar's spare room: never over a control, and
+        # always in view (on a short screen with no spare room they show under "Check and print")
+        bottom.addWidget(self.toast)
+        self.toast.shown.connect(lambda _: QTimer.singleShot(0, self._fit_sidebar))
         bottom.addWidget(self.print_button)
         body.addWidget(side)
 
@@ -634,7 +649,7 @@ class MainWindow(QMainWindow):
         top.addStretch()
         top.addWidget(self.select_all_button); top.addWidget(self.select_none_button)
         av.addLayout(top)
-        av.addWidget(self.toast)  # status messages: under the heading, pushing the previews down, never on top
+        self._preview_v = av  # on a very short screen the message moves here, under "Check and print"
         self._preview_area = area
         meta_row = self._meta_row = QBoxLayout(QBoxLayout.Direction.LeftToRight); meta_row.setSpacing(10)
         meta_row.addWidget(self.preview_meta, 1)  # own line, so it is never squeezed by Select all/none
@@ -704,7 +719,7 @@ class MainWindow(QMainWindow):
 
     # status line
     def _status(self, text: str, kind: str = "") -> None:
-        """Show a message at the top of the preview panel. "ok" fades by itself; warnings and errors stay
+        """Show a message at the foot of the sidebar, above Print. "ok" fades by itself; warnings and errors stay
         until closed with × or replaced."""
         self.toast.show_message(text, kind)
 
@@ -829,7 +844,9 @@ class MainWindow(QMainWindow):
 
     # sidebar: everything in view without scrolling, folding the least-used parts first on short screens
     # 0 = full; 1 = tighter gaps; 2 = label options folded; 3 = layout note hidden too;
-    # 4 = slimmer header and window edges (very short screens, e.g. 1366 x 768 at 150%); 5 = tile notes hidden
+    # 4 = slimmer header and window edges (very short screens, e.g. 1366 x 768 at 150%); 5 = tile notes hidden.
+    # A message never changes the level: it takes the sidebar's spare room above Print when there is
+    # enough, and otherwise shows under "Check and print", so nothing folds or jumps when it comes and goes.
     COMPACT_LEVELS = 5
 
     def _set_slim_chrome(self, slim: bool) -> None:
@@ -871,19 +888,50 @@ class MainWindow(QMainWindow):
         sv.activate()
         self._outer.activate()  # so the sidebar's new room can be measured
 
+    def _place_toast(self, in_sidebar: bool) -> None:
+        if not hasattr(self, "_preview_v"):
+            return
+        here, there = (self._bottom, self._preview_v) if in_sidebar else (self._preview_v, self._bottom)
+        if here.indexOf(self.toast) >= 0:
+            return
+        visible = self.toast.isVisibleTo(self.toast.parentWidget())
+        self.toast._moving = True
+        try:
+            there.removeWidget(self.toast)
+            if in_sidebar:
+                here.insertWidget(here.indexOf(self.print_button), self.toast)
+            else:
+                here.insertWidget(1, self.toast)  # right under the "Check and print" heading
+            self.toast.setVisible(visible)
+        finally:
+            self.toast._moving = False
+
     def _sidebar_need(self) -> int:
         return self._steps.layout().minimumSize().height()
 
     def _fit_sidebar(self) -> None:
         if not hasattr(self, "_steps"):
             return
-        room = self._side_scroll.viewport().height()
-        if room <= 1:
+        if self._side.height() <= 1:
             return
+        self._place_toast(in_sidebar=False)
         for level in range(self.COMPACT_LEVELS + 1):
             self._apply_compact(level)
-            if self._sidebar_need() <= room:
-                return
+            if self._sidebar_need() <= self._sidebar_room():
+                break
+        if self.toast.isVisibleTo(self.toast.parentWidget()):
+            self._place_toast(in_sidebar=True)
+            if self._sidebar_need() > self._sidebar_room():
+                self._place_toast(in_sidebar=False)
+
+    def _sidebar_room(self) -> int:
+        """Height left for steps 1-3 once Print and any message above it have theirs. Worked out from the
+        sidebar's own size (not the scroll area's), so a message that has only just appeared, and the
+        slimmer chrome of the compact levels, are both counted straight away."""
+        w = self._side.width()
+        lay = self._bottom
+        below = lay.totalHeightForWidth(w) if lay.hasHeightForWidth() else lay.totalSizeHint().height()
+        return self._side.contentsRect().height() - below
 
     def toggle_options(self) -> None:
         """Open or fold the label options card (only offered when the screen is short)."""
