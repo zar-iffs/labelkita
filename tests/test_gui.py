@@ -722,3 +722,24 @@ def test_lumoku_link_opens_the_plain_site_and_keeps_the_labels(win, qtbot, monke
     assert opened == ["https://label.idqumc.com/"]  # the plain address: no patient data in it
     assert win.layout_box.currentData() is Layout.LOW_VISION and win.preview_count() == 6
     assert "No patient details" in win.message.text()
+
+
+def test_tall_sidebar_has_no_empty_block_and_messages_do_not_move_it(win, qtbot):
+    """Zar 2026-12-16: no wide empty space above Print. Spare room is shared out between the sections; only a
+    message slot is kept above Print (a quiet note fills it), so a message coming and going moves nothing."""
+    win.resize(1320, 860); win.show(); qtbot.wait(60)
+    win.open_pdf(FIX / "sample-3-meds.pdf"); qtbot.wait(30)
+    win.toast.hide(); qtbot.wait(30)
+    assert win._compact == 0 and win._spread["gap"] > 0
+    assert win.idle_note.isVisible() and not win.toast.isVisible()
+    spare = win._side_scroll.viewport().height() - win._sidebar_need()
+    assert spare <= win._toast_reserve() + 8  # nothing bigger than the message slot is left empty
+    y = win.options_card.mapTo(win, win.options_card.rect().topLeft()).y()
+    win._status("Ready to print. Check the preview, and untick any label you don't need.", "ok"); qtbot.wait(30)
+    assert win.toast.isVisible() and not win.idle_note.isVisible()
+    assert win.options_card.mapTo(win, win.options_card.rect().topLeft()).y() == y
+
+
+def test_label_size_names_fit_and_fisicien_is_explained(win):
+    assert [b.text() for b in win.size_box._group.buttons()] == ["9 × 6 cm", "8 × 6 cm"]
+    assert "FiSiCien" in win.size_box.toolTip()
