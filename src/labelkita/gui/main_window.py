@@ -409,7 +409,7 @@ def _glass() -> QFrame:
 
 
 def _icon_button(name: str, tip: str) -> QPushButton:
-    b = QPushButton(); b.setObjectName("IconButton"); b.setIcon(icon(name, "#FFFFFF", 22))
+    b = QPushButton(); b.setObjectName("IconButton"); b.setIcon(icon(name, theme.colors()["ICON_FG"], 22))
     b.setIconSize(QSize(22, 22)); b.setFixedSize(46, 46); b.setToolTip(tip)
     b.setCursor(Qt.CursorShape.PointingHandCursor)
     shadow = QGraphicsDropShadowEffect(b)
@@ -601,7 +601,7 @@ class MainWindow(QMainWindow):
         self.message.setText(EMPTY_TEXT)
         self._side = side
         self.print_button = QPushButton("  Print labels"); self.print_button.setObjectName("Primary")
-        self.print_button.setIcon(icon("print", "#FFFFFF", 22)); self.print_button.setIconSize(QSize(22, 22))
+        self.print_button.setIcon(icon("print", theme.colors()["ICON_FG"], 22)); self.print_button.setIconSize(QSize(22, 22))
         self.print_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.print_button.clicked.connect(self.print_labels)
         bottom.addWidget(self.print_button)
@@ -759,7 +759,7 @@ class MainWindow(QMainWindow):
 
     def _refresh_skin_button(self) -> None:
         dark = self.skin == "dark"
-        self.skin_button.setIcon(icon("sun" if dark else "moon", "#FFFFFF", 22))
+        self.skin_button.setIcon(icon("sun" if dark else "moon", theme.colors()["ICON_FG"], 22))
         self.skin_button.setToolTip("Switch to light glass" if dark else "Switch to dark glass")
 
     def set_label_size(self, size: LabelSize) -> None:
@@ -869,7 +869,7 @@ class MainWindow(QMainWindow):
         self.layout_box.setToolTip(self.layout_note.text() if level >= 3 else "")
         sv.invalidate()
         sv.activate()
-        self.centralWidget().layout().activate()  # so the sidebar's new room can be measured
+        self._root_scroll.widget().layout().activate()  # so the sidebar's new room can be measured
 
     def _sidebar_need(self) -> int:
         return self._steps.layout().minimumSize().height()
