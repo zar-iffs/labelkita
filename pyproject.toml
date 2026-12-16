@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "labelkita"
-version = "0.1.6"
+version = "0.1.7"
 description = "LabelKita (our label): offline translated and accessible labels from MyPhIS PDFs"
 requires-python = ">=3.12"
 dependencies = ["pdfplumber>=0.11", "PySide6>=6.7"]
