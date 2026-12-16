@@ -822,7 +822,7 @@ class MainWindow(QMainWindow):
         self.layout_box.setToolTip(self.layout_note.text() if level >= 3 else "")
         sv.invalidate()
         sv.activate()
-        self.centralWidget().layout().activate()  # so the sidebar's new room can be measured
+        self._outer.activate()  # so the sidebar's new room can be measured
 
     def _sidebar_need(self) -> int:
         return self._steps.layout().minimumSize().height()
