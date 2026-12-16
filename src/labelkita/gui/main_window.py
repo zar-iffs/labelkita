@@ -60,7 +60,11 @@ USP_NOTICE = (
     "computer only. They must not be modified, shared, sold or used as the only instruction for "
     "the patient.\n\n"
     "Where USP has no pictogram for an instruction, the label gets words only.")
-SIZES = [(LabelSize.STANDARD_90x60, "9 × 6 cm", ""), (LabelSize.FISICIEN_80x60, "8 × 6 cm FiSiCien", "")]
+SIZES = [(LabelSize.STANDARD_90x60, "9 × 6 cm", ""), (LabelSize.FISICIEN_80x60, "8 × 6 cm", "")]
+SIZE_NAMES = {LabelSize.STANDARD_90x60: "9 × 6 cm", LabelSize.FISICIEN_80x60: "8 × 6 cm (FiSiCien)"}
+# a short line under each label option's name, so the three rows match
+TAG_NOTE = "Box around what it's for"
+SIZE_NOTE = "8 × 6 cm for FiSiCien printers"
 PREVIEW_RENDER_DPI = 300  # previews are drawn sharp once, then scaled to fit the window
 PREVIEW_MIN_W, PREVIEW_MAX_W = 260, 420  # card width range in screen points (Fit)
 # Preview zoom, display only: printing never looks at it. 100% = the label's real size on screen
@@ -68,11 +72,18 @@ PREVIEW_MIN_W, PREVIEW_MAX_W = 260, 420  # card width range in screen points (Fi
 ZOOM_STEPS = (50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400)
 SCREEN_PT_PER_MM = 96 / 25.4
 SECTION_GAP = 8  # extra room between the sidebar's sections
+# When the sidebar has room to spare (a tall window), it is shared out instead of left as one empty block
+# above Print: (gaps between sections, drop zone, each tile row, the label option rows) grow up to these
+# many points, all by the same share; anything left after that widens the section gaps evenly.
+SPREAD_CAPS = dict(gap=24, drop=36, tiles=14, rows=12)
 SIDEBAR_WIDTH = 390  # room for the language tiles and "Blind or Deaf (BIM)? LUMOKU" at 100%
 PREFERRED_W, PREFERRED_H = 1320, 860
 MIN_W, MIN_H = 780, 500  # smallest size the fit check passes at; below it the window scrolls
 SMALL_SCREEN_W, SMALL_SCREEN_H = 1280, 760  # below this (after scaling) the window opens maximised
 EMPTY_TEXT = "Drop one MyPhIS label PDF to start."
+# a quiet line in the message slot above Print while there is no message (only when the sidebar has room)
+IDLE_EMPTY = "One patient's PDF at a time.\nPatient data stays on this computer."
+IDLE_LOADED = "Only ticked labels print.\nPatient data stays on this computer."
 
 
 class OptionCard(QPushButton):
@@ -294,6 +305,7 @@ class OptionGroup(QWidget):
         self._group.button(0).setChecked(True)
         self._group.idClicked.connect(self._clicked)
         self._current = 0
+        self.extra_h = 0  # spare sidebar room given to this row of tiles (tall windows)
         if self.style_kind == "tiles":
             self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
 
@@ -324,7 +336,7 @@ class OptionGroup(QWidget):
         for t in tiles:
             t.wrap_for(each)
         # all tiles in a row are the same height, so they line up; shorter words sit in the middle
-        h = max(t.sizeHint().height() for t in tiles)
+        h = max(t.sizeHint().height() for t in tiles) + self.extra_h
         for t in tiles:
             t.setFixedHeight(h)
         self.setFixedHeight(h)
@@ -366,6 +378,9 @@ class DropZone(QFrame):
         v = QVBoxLayout(self)
         v.setContentsMargins(16, 10, 16, 10)
         v.setSpacing(2)
+        self.extra_h = 0  # spare sidebar room given to the drop zone (tall windows)
+        self._compact = (False, False)
+        v.addStretch(1)
         self.title = QLabel("Drop the MyPhIS label PDF here")
         self.title.setObjectName("DropTitle")
         self.hint = QLabel("or click to browse")
@@ -373,12 +388,14 @@ class DropZone(QFrame):
         for w in (self.title, self.hint):
             w.setAlignment(Qt.AlignmentFlag.AlignCenter)
             v.addWidget(w)
+        v.addStretch(1)
 
     def mouseReleaseEvent(self, e):
         self.clicked.emit()
 
     def set_compact(self, on: bool, one_line: bool = False) -> None:
-        self.setMinimumHeight(40 if one_line else 56 if on else 72)
+        self._compact = (on, one_line)
+        self.setMinimumHeight((40 if one_line else 56 if on else 72) + self.extra_h)
         self.layout().setContentsMargins(16, 6 if on else 10, 16, 6 if on else 10)
         self.hint.setVisible(not one_line)
 
@@ -411,6 +428,20 @@ def _step(num: str | None, title: str, right: QWidget | None = None) -> QWidget:
 def _row_label(text: str) -> QLabel:
     lab = QLabel(text); lab.setObjectName("RowLabel")
     return lab
+
+
+def _row_note(text: str) -> QLabel:
+    lab = QLabel(text); lab.setObjectName("RowNote")
+    return lab
+
+
+def _option_name(title: str, note: QWidget) -> QWidget:
+    """A label option's name with a short line under it (a note or a link), so every row is the same height."""
+    w = QWidget()
+    v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(1)
+    v.addWidget(_row_label(title))
+    v.addWidget(note, 0, Qt.AlignmentFlag.AlignLeft)
+    return w
 
 
 def _glass() -> QFrame:
@@ -527,11 +558,12 @@ class MainWindow(QMainWindow):
         self.drop_zone = DropZone()
         self.drop_zone.clicked.connect(self._choose_pdf)
         sv.addWidget(self.drop_zone)
-        sv.addSpacing(SECTION_GAP)
+        self._gaps = []
+        sv.addSpacing(SECTION_GAP); self._gaps.append(sv.itemAt(sv.count() - 1).spacerItem())
         sv.addWidget(_step("2", "Choose a language"))
         self.lang_box = OptionGroup(LANGS, style="tiles")
         sv.addWidget(self.lang_box)
-        sv.addSpacing(SECTION_GAP)
+        sv.addSpacing(SECTION_GAP); self._gaps.append(sv.itemAt(sv.count() - 1).spacerItem())
         # blind / sign language: a link beside the heading (a 4th tile doesn't fit across, and this adds no height)
         self.lumoku_link = QPushButton(LUMOKU_LINK); self.lumoku_link.setObjectName("SmallLink")
         self.lumoku_link.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -543,12 +575,13 @@ class MainWindow(QMainWindow):
         self.layout_note = QLabel(""); self.layout_note.setObjectName("TileNote")
         self.layout_note.setAlignment(Qt.AlignmentFlag.AlignCenter)
         sv.addWidget(self.layout_note)
-        sv.addSpacing(SECTION_GAP)
+        sv.addSpacing(SECTION_GAP); self._gaps.append(sv.itemAt(sv.count() - 1).spacerItem())
+        self._spread = dict.fromkeys(SPREAD_CAPS, 0)
 
         # label options: rarely changed, so one quiet card with a row each; label size last (Zar)
         opts = QFrame(); opts.setObjectName("OptionsCard")
         self.options_card = opts
-        ov = QVBoxLayout(opts); ov.setContentsMargins(14, 10, 10, 10); ov.setSpacing(6)
+        ov = QVBoxLayout(opts); ov.setContentsMargins(14, 12, 12, 12); ov.setSpacing(6)
         # on a short screen the card folds into one line that says what is chosen; "Change" opens it
         self.options_summary = QWidget()
         sh = QHBoxLayout(self.options_summary); sh.setContentsMargins(0, 0, 0, 0); sh.setSpacing(8)
@@ -566,7 +599,8 @@ class MainWindow(QMainWindow):
         self.options_rows = QWidget()
         ov.addWidget(self.options_rows)
         og = QGridLayout(self.options_rows); og.setContentsMargins(0, 0, 0, 0)
-        og.setHorizontalSpacing(10); og.setVerticalSpacing(8)
+        og.setHorizontalSpacing(10); og.setVerticalSpacing(10)
+        self._options_grid = og
         og.setColumnStretch(0, 1)
         self.picto_box = OptionGroup(PICTO_SETS, segmented=True)
         self.pictogram_set = self._settings.get("pictogram_set", "ours")
@@ -577,12 +611,8 @@ class MainWindow(QMainWindow):
         self.usp_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.usp_button.clicked.connect(lambda: self.import_usp())
         self._refresh_usp_button()
-        picto_label = QWidget()
-        pl = QVBoxLayout(picto_label); pl.setContentsMargins(0, 0, 0, 0); pl.setSpacing(0)
-        pl.addWidget(_row_label("Pictograms"))
-        pl.addWidget(self.usp_button, 0, Qt.AlignmentFlag.AlignLeft)
-        og.addWidget(picto_label, 0, 0)
-        og.addWidget(self.picto_box, 0, 1)
+        og.addWidget(_option_name("Pictograms", self.usp_button), 0, 0)
+        og.addWidget(self.picto_box, 0, 1, Qt.AlignmentFlag.AlignVCenter)
         self.tag_box = OptionGroup(TAG_STYLES, segmented=True)
         self.tag_style = self._settings.get("indication_tag", "outline")
         if self.tag_style not in [v for v, *_ in TAG_STYLES]:
@@ -590,14 +620,15 @@ class MainWindow(QMainWindow):
         self.tag_box.setCurrentIndex([v for v, *_ in TAG_STYLES].index(self.tag_style))
         self.tag_box.setToolTip("Outline prints well on any label printer. Black stands out more; "
                                 "check a test print first.")
-        og.addWidget(_row_label("Indication tag"), 1, 0)
-        og.addWidget(self.tag_box, 1, 1)
+        og.addWidget(_option_name("Indication tag", _row_note(TAG_NOTE)), 1, 0)
+        og.addWidget(self.tag_box, 1, 1, Qt.AlignmentFlag.AlignVCenter)
         self.size_box = OptionGroup(SIZES, segmented=True)
         self.size_box.blockSignals(True)
         self.size_box.setCurrentIndex([s for s, *_ in SIZES].index(self.label_size))
         self.size_box.blockSignals(False)
-        og.addWidget(_row_label("Label size"), 2, 0)
-        og.addWidget(self.size_box, 2, 1)
+        self.size_box.setToolTip("9 × 6 cm: the usual MyPhIS label. 8 × 6 cm: for FiSiCien label printers.")
+        og.addWidget(_option_name("Label size", _row_note(SIZE_NOTE)), 2, 0)
+        og.addWidget(self.size_box, 2, 1, Qt.AlignmentFlag.AlignVCenter)
         switches = (self.picto_box, self.tag_box, self.size_box)
         col = max(b.sizeHint().width() for b in switches)  # one column: the switches line up
         for b in switches:
@@ -618,6 +649,9 @@ class MainWindow(QMainWindow):
         # status messages sit just above Print, in the sidebar's spare room: never over a control, and
         # always in view (on a short screen with no spare room they show under "Check and print")
         bottom.addWidget(self.toast)
+        self.idle_note = QLabel(IDLE_EMPTY); self.idle_note.setObjectName("IdleNote")
+        self.idle_note.setAlignment(Qt.AlignmentFlag.AlignCenter); self.idle_note.hide()
+        bottom.addWidget(self.idle_note)
         self.toast.shown.connect(lambda _: QTimer.singleShot(0, self._fit_sidebar))
         bottom.addWidget(self.print_button)
         body.addWidget(side)
@@ -816,6 +850,7 @@ class MainWindow(QMainWindow):
             return
         self.drop_zone.set_loaded(len(self._labels))
         self.close_button.show()
+        self.idle_note.setText(IDLE_LOADED)
         self.rebuild()
 
     def close_document(self) -> None:
@@ -829,6 +864,7 @@ class MainWindow(QMainWindow):
         self.close_button.hide()
         self.toast.show_message("", "")
         self.message.setText(EMPTY_TEXT)
+        self.idle_note.setText(IDLE_EMPTY)
 
     def open_lumoku(self) -> None:
         """Open KKM's LUMOKU site in the browser. Only the plain address: no patient details go into it."""
@@ -865,12 +901,14 @@ class MainWindow(QMainWindow):
     def _apply_compact(self, level: int) -> None:
         self._compact = level
         sv = self._steps.layout()
-        gap = SECTION_GAP if level == 0 else 0
-        for i in range(sv.count()):
-            it = sv.itemAt(i)
-            if it.spacerItem() is not None and it.spacerItem().sizePolicy().verticalPolicy() == QSizePolicy.Policy.Fixed:
-                it.spacerItem().changeSize(0, gap, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        gap = (SECTION_GAP if level == 0 else 0) + self._spread["gap"]
+        for it in self._gaps:
+            it.changeSize(0, gap, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
         sv.setSpacing(6 if level == 0 else 4)
+        self.drop_zone.extra_h = self._spread["drop"]
+        self.lang_box.extra_h = self.layout_box.extra_h = self._spread["tiles"]
+        self._options_grid.setVerticalSpacing(10 + self._spread["rows"] // 2)
+        self.layout_box._arrange_tiles(self.layout_box.width())
         self.drop_zone.set_compact(level > 0, one_line=level >= 4)
         self._set_slim_chrome(level >= 4)
         for t in self.lang_box._tiles():
@@ -884,6 +922,7 @@ class MainWindow(QMainWindow):
         self.options_toggle.setText("Change" if folded else "Done")
         self.layout_note.setVisible(level < 3)
         self.layout_box.setToolTip(self.layout_note.text() if level >= 3 else "")
+        self._options_grid.activate(); self.options_card.layout().activate()  # inner first, so sizes add up
         sv.invalidate()
         sv.activate()
         self._outer.activate()  # so the sidebar's new room can be measured
@@ -915,14 +954,52 @@ class MainWindow(QMainWindow):
         if self._side.height() <= 1:
             return
         self._place_toast(in_sidebar=False)
+        self.idle_note.hide()
+        self._bottom.invalidate()  # so the room is measured without it
+        self._spread = dict.fromkeys(SPREAD_CAPS, 0)
         for level in range(self.COMPACT_LEVELS + 1):
             self._apply_compact(level)
             if self._sidebar_need() <= self._sidebar_room():
                 break
+        need, room = self._sidebar_need(), self._sidebar_room()
         if self.toast.isVisibleTo(self.toast.parentWidget()):
             self._place_toast(in_sidebar=True)
-            if self._sidebar_need() > self._sidebar_room():
+            if need > self._sidebar_room():
                 self._place_toast(in_sidebar=False)
+        message_h = room - self._sidebar_room()  # 0 unless a message sits above Print
+        if level == 0:
+            # the message slot above Print is kept free (two lines' worth) even with no message, so a
+            # message can come and go without the steps above it moving; the rest is shared out
+            self._spread_out(room - need - max(self._toast_reserve(), message_h))
+            if not self.toast.isVisibleTo(self.toast.parentWidget()) and room - need >= self._toast_reserve():
+                self.idle_note.setText(IDLE_LOADED if self._labels else IDLE_EMPTY)
+                self.idle_note.show()  # fills the free message slot with a quiet reminder
+        else:
+            # a short screen: no slot is kept, so any room left is shared out
+            self._spread_out(room - need - message_h, level)
+
+    def _toast_reserve(self) -> int:
+        """Room kept free above Print for a two-line message, so a message can come and go there without
+        anything above it moving."""
+        lab = self.toast.label
+        lab.ensurePolished()
+        m = self.toast.layout().contentsMargins()
+        return 2 * lab.fontMetrics().lineSpacing() + m.top() + m.bottom() + 2 + self._bottom.spacing()
+
+    def _spread_out(self, spare: int, level: int = 0) -> None:
+        """Share the sidebar's spare room among its parts (see SPREAD_CAPS), so a tall window has no large
+        empty block above Print. Each part grows by the same share of its cap; any room left after that
+        goes to the gaps between sections, evenly."""
+        spare = max(0, spare)
+        weights = dict(gap=len(self._gaps), drop=1, tiles=2, rows=2)
+        total = sum(SPREAD_CAPS[k] * weights[k] for k in SPREAD_CAPS)
+        share = min(1.0, spare / total) if total else 0
+        spread = {k: int(SPREAD_CAPS[k] * share) for k in SPREAD_CAPS}
+        used = sum(spread[k] * weights[k] for k in spread)
+        # what's left widens the gaps between sections evenly, so it never pools in one place
+        spread["gap"] += max(0, spare - used) // len(self._gaps)
+        self._spread = spread
+        self._apply_compact(level)
 
     def _sidebar_room(self) -> int:
         """Height left for steps 1-3 once Print and any message above it have theirs. Worked out from the
@@ -936,14 +1013,14 @@ class MainWindow(QMainWindow):
     def toggle_options(self) -> None:
         """Open or fold the label options card (only offered when the screen is short)."""
         self._options_open = not self.options_rows.isVisible()
+        self._spread = dict.fromkeys(SPREAD_CAPS, 0)  # the card's rows need the room now
         self._apply_compact(max(self._compact, 2))
         if self._options_open:
             QTimer.singleShot(0, lambda: self._side_scroll.ensureWidgetVisible(self.options_card, 0, 0))
 
     def _refresh_options_summary(self) -> None:
-        self.options_summary_text.setText(" · ".join(
-            g._group.checkedButton().text() for g in (self.picto_box, self.tag_box, self.size_box))
-            .replace("Outline", "Outline tag").replace("Black", "Black tag"))
+        picto, tag = (g._group.checkedButton().text() for g in (self.picto_box, self.tag_box))
+        self.options_summary_text.setText(f"{picto} · {tag} tag · {SIZE_NAMES[self.size_box.currentData()]}")
 
     def _refresh_layout_note(self) -> None:
         self.layout_note.setText(LAYOUTS[self.layout_box.currentIndex()][2])
@@ -983,7 +1060,7 @@ class MainWindow(QMainWindow):
         n_med, n_lab = len(self._labels), len(self._placed)
         self.preview_meta.show()
         self.preview_meta.setText(f"{n_med} medicine{'s' if n_med != 1 else ''} · {n_lab} label"
-                                  f"{'s' if n_lab != 1 else ''} · {self.size_box._group.checkedButton().text()}")
+                                  f"{'s' if n_lab != 1 else ''} · {SIZE_NAMES[self.label_size]}")
         self._refresh_zoom_bar()
         if self._malay_indications:
             self._status("Ready to print. What the medicine is for is in Malay for now: add a translation "

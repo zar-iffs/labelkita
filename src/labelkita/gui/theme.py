@@ -97,6 +97,8 @@ SKIN_NAMES = {"glass": "Light glass", "dark": "Dark glass"}
 # font, font-size, font-weight, padding or margin. Qt sizes a widget from its normal state, so a state that
 # makes the text bolder or bigger is drawn wider than the widget and gets cut off (v0.1.3: the bold default
 # button "I accept, choose the zip"). tests/test_ui_fit.py checks this rule.
+# Sidebar type scale (keep to these three sizes): 15 px bold = step headings and Print; 14 px = what you choose
+# (drop zone and tiles bold, option names semibold); 12 px = everything secondary (notes, switches, links, hints).
 _TEMPLATE = """
 * {{ color: {TEXT}; }}
 QWidget#Root, QScrollArea#RootScroll, QDialog {{ background: {GRADIENT}; }}
@@ -116,7 +118,7 @@ QCheckBox#Tick::indicator {{ width: 18px; height: 18px; border-radius: 5px; bord
                             background: {TICK_BG}; }}
 QCheckBox#Tick::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; image: url(CHECK_ICON); }}
 
-QLabel#StepNum {{ background: {ACCENT}; color: white; border-radius: 12px; font-size: 12px; font-weight: 800; }}
+QLabel#StepNum {{ background: {ACCENT}; color: white; border-radius: 12px; font-size: 12px; font-weight: 700; }}
 QLabel#StepTitle {{ font-size: 15px; font-weight: 700; }}
 QLabel#SectionTitle {{ color: {MUTED}; font-size: 12px; font-weight: 600; }}
 
@@ -131,8 +133,8 @@ QPushButton#Option:hover {{ background: {HOVER}; border-color: {OPTION_HOVER_BOR
 QPushButton#Option:checked {{ border: 2px solid {ACCENT}; background: {ACCENT_TINT}; }}
 QLabel#OptionTitle {{ font-size: 14px; font-weight: 700; }}
 QLabel#OptionSub {{ font-size: 12px; color: {MUTED}; }}
-QPushButton#Segment {{ background: transparent; border: none; border-radius: 8px; padding: 6px 10px;
-                      font-size: 12px; font-weight: 700; color: {MUTED}; }}
+QPushButton#Segment {{ background: transparent; border: none; border-radius: 8px; padding: 6px 12px;
+                      font-size: 12px; font-weight: 600; color: {MUTED}; }}
 QPushButton#Segment:hover {{ background: {HOVER}; color: {TEXT}; }}
 QPushButton#Segment:checked {{ background: {ACCENT}; color: white; }}
 QWidget#Segmented {{ background: {SOFT}; border: 1px solid {CARD_BORDER}; border-radius: 11px; }}
@@ -142,17 +144,18 @@ QPushButton#Tile:checked {{ border: 2px solid {ACCENT}; background: {ACCENT_TINT
 QPushButton#Tile:disabled {{ background: transparent; border: 1px dashed {DASH}; }}
 QLabel#TileTitle:disabled, QLabel#TileSub:disabled {{ color: {HINT}; }}
 QLabel#TileTitle {{ font-size: 14px; font-weight: 700; }}
-QLabel#TileSub {{ font-size: 11px; color: {MUTED}; }}
+QLabel#TileSub {{ font-size: 12px; color: {MUTED}; }}
 QLabel#TileNote {{ font-size: 12px; color: {MUTED}; }}
 QFrame#OptionsCard {{ background: {SOFT}; border: 1px solid {CARD_BORDER}; border-radius: 14px; }}
 QLabel#OptionsSummary {{ font-size: 12px; color: {MUTED}; }}
-QLabel#RowLabel {{ font-size: 13px; font-weight: 700; }}
+QLabel#RowLabel {{ font-size: 14px; font-weight: 600; }}
+QLabel#RowNote {{ font-size: 12px; color: {MUTED}; }}
 QPushButton#SmallLink {{ background: transparent; border: none; padding: 0; text-align: left; color: {ACCENT_LINK};
-                        font-size: 11px; font-weight: 600; }}
+                        font-size: 12px; font-weight: 600; }}
 QPushButton#SmallLink:hover {{ text-decoration: underline; }}
 
 QPushButton#Primary {{ background: {ACCENT}; color: white; border: none; border-radius: 14px; padding: 12px;
-                      font-size: 16px; font-weight: 800; }}
+                      font-size: 15px; font-weight: 700; }}
 QPushButton#Primary[slim="true"] {{ padding: 8px; }}
 QPushButton#Primary:hover {{ background: {ACCENT_HOVER}; }}
 QPushButton#Primary:pressed {{ background: {ACCENT_DARK}; }}
@@ -168,13 +171,14 @@ QPushButton#ZoomButton:hover, QPushButton#ZoomFit:hover {{ background: {HOVER}; 
 QPushButton#ZoomButton:disabled {{ color: {HINT}; }}
 QPushButton#ZoomFit:checked {{ background: {ACCENT}; color: white; border-color: {ACCENT}; }}
 QLabel#ZoomLevel {{ color: {MUTED}; font-size: 12px; font-weight: 700; }}
-QPushButton#Link {{ background: transparent; border: none; color: {ACCENT_LINK}; font-size: 12px; font-weight: 700; }}
+QPushButton#Link {{ background: transparent; border: none; color: {ACCENT_LINK}; font-size: 12px; font-weight: 600; }}
 
 QFrame#Toast {{ border-radius: 10px; background: {SOFT}; border: 1px solid {CARD_BORDER}; }}
 QFrame#Toast[kind="ok"] {{ background: {OK_BG}; border-color: {OK_BG}; }}
 QFrame#Toast[kind="error"] {{ background: {ERR_BG}; border-color: {ERR}; }}
 QFrame#Toast[kind="warn"] {{ background: {WARN_BG}; border-color: {WARN_BORDER}; }}
 QLabel#Status {{ font-size: 12px; color: {MUTED}; }}
+QLabel#IdleNote {{ font-size: 12px; color: {HINT}; }}
 QLabel#Status[kind="ok"] {{ color: {OK}; }}
 QLabel#Status[kind="error"] {{ color: {ERR}; }}
 QLabel#Status[kind="warn"] {{ color: {WARN}; }}
