@@ -1,6 +1,6 @@
 """Opens every LabelKita window and dialog off screen and fails if any text is cut off.
 
-Runs each window in both skins, with Chinese, Tamil and Semai chosen (their words appear in the app),
+Runs each window in both skins (counting the Windows title bar), with Chinese, Tamil and Semai chosen (their words appear in the app),
 on a simulated screen and Windows display scaling. One run = one screen and one scaling, because Qt
 fixes those when the app starts; tests/test_ui_fit.py and the release workflow run the whole matrix:
 
@@ -100,6 +100,12 @@ def main(argv=None) -> int:
         win = build_window()
         win.set_skin(skin)
         win.show_fitted()
+        if win.isMaximized():  # a maximised window on Windows still loses its title bar's height
+            avail = screen.availableGeometry()
+            from PySide6.QtCore import Qt
+            win.setWindowState(Qt.WindowState.WindowNoState); app.processEvents()
+            win.setGeometry(avail.x(), avail.y() + fitcheck.TITLE_BAR, avail.width(),
+                            avail.height() - fitcheck.TITLE_BAR)
         check(win, "main window, empty")
         win.open_pdf(FIXTURE)
         for lang, *_ in LANGS:
@@ -119,10 +125,11 @@ def main(argv=None) -> int:
             check(win, f"main window, {size.name}")
         win.set_label_size(LabelSize.STANDARD_90x60)
         win.set_choice(Language.CHINESE, Layout.STANDARD)
-        for kind, text in [("ok", "Ready to print. Check the preview, and untick any label you don't need."),
+        messages = [("ok", "Ready to print. Check the preview, and untick any label you don't need."),
                            ("warn", "3 item(s) need a translation before printing."),
                            ("error", "Can't use this PDF: line 7 on label 2 isn't recognised, so the whole "
-                                     "PDF was refused. Use the MyPhIS label for this patient.")]:
+                                     "PDF was refused. Use the MyPhIS label for this patient.")]
+        for kind, text in messages:
             win._status(text, kind)
             check(win, f"main window, {kind} message")
         win.usp_button.setText("Re-import USP set")
@@ -130,9 +137,26 @@ def main(argv=None) -> int:
         # the smallest the window may be made
         if not win.isMaximized():
             win.resize(win.minimumSize())
-            check(win, "main window at its minimum size")
+            # every layout and message again: at the smallest size the wrapped lines have the least room
+            for lang, *_ in LANGS:
+                for lay, *_ in LAYOUTS:
+                    win.set_choice(lang, lay)
+                    if win.unknown_dialog is not None and win.unknown_dialog.isVisible():
+                        win.unknown_dialog.reject()
+                    check(win, f"main window at its minimum size, {lang.name} {lay.name}")
+            for lang, *_ in LANGS:  # a message and the 'not yet verified' banner together
+                win.set_choice(lang, Layout.STANDARD)
+                if win.unknown_dialog is not None and win.unknown_dialog.isVisible():
+                    win.unknown_dialog.reject()
+                for kind, text in messages:
+                    win._status(text, kind)
+                    check(win, f"main window at its minimum size, {lang.name}, {kind} message")
 
         dialog(win.usp_notice_box(), "Import USP pictograms")
+        from labelkita.gui.main_window import USP_NOTICE
+        from labelkita.gui.usp_notice_dialog import UspNoticeDialog
+        url = "https://www.usp.org/health-quality-safety/usp-pictograms"
+        dialog(UspNoticeDialog((USP_NOTICE.format(url=url) + "\n\n") * 3, url, win), "Import USP pictograms, long text")
         dialog(HelpDialog(win), "Help")
         c = ContributeDialog(win.table, win)
         for i in range(c.kind_box.count()):

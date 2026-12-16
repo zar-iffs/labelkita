@@ -57,7 +57,7 @@ SKIN_NAMES = {"glass": "Light glass", "dark": "Dark glass"}
 # button "I accept, choose the zip"). tests/test_ui_fit.py checks this rule.
 _TEMPLATE = """
 * {{ color: {TEXT}; }}
-QWidget#Root, QDialog {{ background: {GRADIENT}; }}
+QWidget#Root, QScrollArea#RootScroll, QDialog {{ background: {GRADIENT}; }}
 QFrame#Glass {{ background: {CARD}; border: 1px solid {CARD_BORDER}; border-radius: 18px; }}
 QLabel {{ background: transparent; }}
 

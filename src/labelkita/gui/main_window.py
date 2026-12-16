@@ -11,7 +11,7 @@ from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QKeySequence, QPixmap, QShortcut
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (QApplication, QBoxLayout, QButtonGroup, QCheckBox, QFileDialog, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
-                               QGridLayout, QMainWindow, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
+                               QGridLayout, QMainWindow, QDialog, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 from ..layout import DoesNotFit, LabelSize, layout_labels
 from ..model import Language, Layout, ReadError, UnknownPhrases
@@ -54,7 +54,7 @@ ZOOM_STEPS = (50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400)
 SCREEN_PT_PER_MM = 96 / 25.4
 SIDEBAR_WIDTH = 390  # fits "Hearing impaired · Pictures and short wording" on one line at 100%
 PREFERRED_W, PREFERRED_H = 1320, 860
-MIN_W, MIN_H = 860, 560
+MIN_W, MIN_H = 780, 500  # smallest size the fit check passes at; below it the window scrolls
 SMALL_SCREEN_W, SMALL_SCREEN_H = 1280, 760  # below this (after scaling) the window opens maximised
 EMPTY_TEXT = "Drop one MyPhIS label PDF to start."
 
@@ -280,6 +280,17 @@ def _icon_button(name: str, tip: str) -> QPushButton:
     return b
 
 
+class _Root(QWidget):
+    """The window's content. Its own minimum (MIN_W x MIN_H) decides when the window scrolls, not the
+    height its wrapped text would like, so on a normal screen it lays out exactly as without scrolling."""
+
+    def hasHeightForWidth(self) -> bool:
+        return False
+
+    def heightForWidth(self, width: int) -> int:  # QScrollArea asks the layout's value directly
+        return -1
+
+
 class MainWindow(QMainWindow):
     def __init__(self, table: PhraseTable, settings_path: Path):
         super().__init__()
@@ -298,8 +309,14 @@ class MainWindow(QMainWindow):
         self.skin = theme.set_current(self._settings.get("skin", theme.DEFAULT_SKIN))
         self.setStyleSheet(theme.stylesheet(self.skin))
 
-        root = QWidget(); root.setObjectName("Root")
-        self.setCentralWidget(root)
+        root = _Root(); root.setObjectName("Root")
+        # On a screen smaller than the window's minimum (a small laptop at 175-200% Windows scaling) the
+        # whole window scrolls instead of squeezing text until it is cut off. On a normal screen the
+        # window is never smaller than this and no scroll bar appears.
+        self._root_scroll = QScrollArea(); self._root_scroll.setObjectName("RootScroll")
+        self._root_scroll.setWidgetResizable(True); self._root_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._root_scroll.setWidget(root)
+        self.setCentralWidget(self._root_scroll)
         outer = QVBoxLayout(root)
         outer.setContentsMargins(18, 16, 18, 18)
         outer.setSpacing(14)
@@ -466,7 +483,7 @@ class MainWindow(QMainWindow):
         body.addWidget(area, 1)
 
         self.print_button.setEnabled(False)
-        self.setMinimumSize(QSize(MIN_W, MIN_H))
+        root.setMinimumSize(QSize(MIN_W, MIN_H))
         self.resize(PREFERRED_W, PREFERRED_H)
 
     def fit_to_screen(self) -> bool:
@@ -476,6 +493,8 @@ class MainWindow(QMainWindow):
         if screen is None:
             return False
         avail = screen.availableGeometry()
+        # never ask for a window bigger than the screen; below MIN_W x MIN_H the content scrolls
+        self.setMinimumSize(QSize(min(MIN_W, avail.width() - 40), min(MIN_H, avail.height() - 40)))
         if avail.width() < SMALL_SCREEN_W or avail.height() < SMALL_SCREEN_H:
             return True
         w = min(PREFERRED_W, avail.width() - 48)
@@ -951,19 +970,13 @@ class MainWindow(QMainWindow):
         self._show_picto_set()
         self.rebuild()
 
-    def usp_notice_box(self) -> QMessageBox:
-        box = QMessageBox(QMessageBox.Icon.Information, "Import USP pictograms",
-                          USP_NOTICE.format(url=usp.LICENCE_URL), parent=self)
-        box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)  # the address can be copied
-        box.accept_button = box.addButton("I accept, choose the zip", QMessageBox.ButtonRole.AcceptRole)
-        box.addButton(QMessageBox.StandardButton.Cancel)
-        box.setDefaultButton(box.accept_button)
-        return box
+    def usp_notice_box(self):
+        from .usp_notice_dialog import UspNoticeDialog
+        return UspNoticeDialog(USP_NOTICE.format(url=usp.LICENCE_URL), usp.LICENCE_URL, parent=self)
 
     def _accept_usp_notice(self) -> bool:
         box = self.usp_notice_box()
-        box.exec()
-        return box.clickedButton() is box.accept_button
+        return box.exec() == QDialog.DialogCode.Accepted
 
     def _choose_usp_zip(self) -> str:
         path, _ = QFileDialog.getOpenFileName(self, "Choose the USP pictogram GIF zip", "", "Zip files (*.zip)")
