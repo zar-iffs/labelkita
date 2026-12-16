@@ -27,7 +27,8 @@ def test_chinese_standard_label_carries_exact_numbers(labels, t):
     [c] = build_labels([labels[0]], Language.CHINESE, Layout.STANDARD, t)
     assert ("dose", "服用：每次1粒，每天2次") in c.lines and ("instruction", "饭后服用") in c.lines
     assert ("quantity_date", "60 biji   02/12/2026") in c.lines  # no supply period, price or time
-    assert ("instruction_ms", "Ambil 1 biji 2 Kali Sehari · Sila ambil ubat SELEPAS makan") in c.lines
+    assert ("instruction_ms", "Ambil 1 biji 2 Kali Sehari · Sila ambil ubat SELEPAS makan"
+                          " · Untuk: Kencing manis") in c.lines
     assert ("drug", "Metformin 500mg Tab") in c.lines
     assert ("indication", "治疗：糖尿病") in c.lines
     assert ("patient", "ALI BIN CONTOH") in c.lines
@@ -100,7 +101,7 @@ def test_malay_keeps_phis_wording_and_never_blocks(labels, tmp_path, layout):
     lines = [x for c in out for x in c.lines]
     assert ("dose", "Ambil 1 biji 2 Kali Sehari") in lines
     assert ("instruction", "Sila ambil ubat SELEPAS makan") in lines
-    assert ("indication", "Kencing manis") in lines
+    assert ("indication", "Untuk: Kencing manis") in lines
     assert "instruction_ms" not in {r for r, _ in lines}
 
 
@@ -218,7 +219,7 @@ def test_real_as_needed_suppository_is_not_told_to_swallow(real, master):
 
 def test_real_low_vision_second_label_is_only_how_to_take(real, master):
     a, b = build_labels([real[0]], Language.TAMIL, Layout.LOW_VISION, master)
-    assert {r for r, _ in b.lines} == {"patient", "drug", "dose"}
+    assert {r for r, _ in b.lines} == {"patient", "drug", "indication", "dose"}  # small repeat of what it's for
     assert b.captions == {"before_food_30min": "30 நிமிடம்", "refrigerate": "2-8°C"}
     assert {"instruction_ms", "quantity_date", "warning", "indication"} <= {r for r, _ in a.lines}
 
@@ -248,3 +249,52 @@ def test_immediately_before_food_phrase(tmp_path):
     t = PhraseTable.load(MASTER_PATH, None)
     for key in ("serta merta sebelum makan", "Sila ambil ubat SERTA MERTA SEBELUM makan"):
         assert t.lookup("phrase", key).pictograms == ["immediately_before_food"]
+
+
+# --- indication tag (2026-12-16) ---
+
+def test_indication_sits_right_under_drug(labels, t):
+    [c] = build_labels([labels[0]], Language.CHINESE, Layout.STANDARD, t)
+    roles = [r for r, _ in c.lines]
+    assert roles.index("indication") == roles.index("drug") + 1
+
+
+def test_low_vision_second_label_repeats_indication(labels, t):
+    first, second = build_labels([labels[0]], Language.CHINESE, Layout.LOW_VISION, t)
+    assert [r for r, _ in second.lines][:3] == ["patient", "drug", "indication"]
+    assert ("indication", "治疗：糖尿病") in second.lines and ("indication", "治疗：糖尿病") in first.lines
+
+
+def test_malay_check_line_carries_indication(labels, t):
+    [c] = build_labels([labels[0]], Language.CHINESE, Layout.STANDARD, t)
+    assert dict(c.lines)["instruction_ms"].endswith(" · Untuk: Kencing manis")
+
+
+def _without_indication(tmp_path, key="kencing manis"):
+    p = tmp_path / "no-ind.csv"
+    rows = (FIX / "phrases-test.csv").read_text(encoding="utf-8").splitlines(keepends=True)
+    p.write_text("".join(r for r in rows if not r.startswith(f"indication,{key},")), encoding="utf-8")
+    return PhraseTable.load(p, None)
+
+
+@pytest.mark.parametrize("layout", list(Layout))
+def test_malay_for_now_prints_malay_and_marks_unverified(labels, tmp_path, layout):
+    table = _without_indication(tmp_path)
+    out = build_labels([labels[0]], Language.CHINESE, layout, table,
+                       malay_indications=frozenset({"kencing manis"}))
+    assert ("indication", "Untuk: Kencing manis") in out[0].lines
+    assert all(c.unverified for c in out)
+    with pytest.raises(UnknownPhrases) as e:
+        build_labels([labels[0]], Language.CHINESE, layout, table)
+    assert e.value.missing == [("indication", "Kencing manis", Language.CHINESE)]
+
+
+def test_malay_for_now_does_not_hide_other_missing_phrases(labels, tmp_path):
+    p = tmp_path / "m.csv"
+    p.write_text((FIX / "phrases-test.csv").read_text(encoding="utf-8")
+                 .replace("phrase,Sila ambil ubat SELEPAS makan", "phrase,zzz")
+                 .replace("indication,kencing manis,", "indication,zzz2,"), encoding="utf-8")
+    with pytest.raises(UnknownPhrases) as e:
+        build_labels([labels[0]], Language.CHINESE, Layout.STANDARD, PhraseTable.load(p, None),
+                     malay_indications=frozenset({"kencing manis"}))
+    assert e.value.missing == [("phrase", "Sila ambil ubat SELEPAS makan", Language.CHINESE)]
