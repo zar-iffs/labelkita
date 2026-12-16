@@ -11,7 +11,8 @@ from PySide6.QtGui import QColor, QImage, QPageLayout, QPageSize, QPainter, QPdf
 from PySide6.QtSvg import QSvgRenderer
 
 from .dose_grid import ASPECT as GRID_ASPECT, ROLE as GRID_ROLE, grid_svg
-from .layout import MEASURE_DPI, LabelSize, PlacedLabel, PlacedText, ensure_fonts, make_font, text_flags
+from .layout import (MEASURE_DPI, TAG_FRAME, TAG_INSET_Y, TAG_PAD_X, TAG_PAD_Y, TAG_RADIUS, LabelSize, PlacedLabel,
+                     PlacedText, ensure_fonts, make_font, tag_inner, text_flags)
 
 PICTOGRAM_DIR = Path(__file__).parent / "data" / "pictograms"
 
@@ -90,10 +91,10 @@ def needed_height_mm(t: PlacedText, dpi: float) -> float:
     p = QPainter(img)
     p.scale(dpi / MEASURE_DPI, dpi / MEASURE_DPI)
     p.setFont(make_font(t.point_size, t.bold))
-    r = p.boundingRect(QRectF(_grid(t.rect).x(), _grid(t.rect).y(), _grid(t.rect).width(), 1e6),
-                       text_flags(t.center), t.text)
+    box = _grid(tag_inner(t.rect) if t.tag else t.rect)
+    r = p.boundingRect(QRectF(box.x(), box.y(), box.width(), 1e6), text_flags(t.center), t.text)
     p.end()
-    return r.height() / _K
+    return r.height() / _K + (2 * TAG_INSET_Y if t.tag else 0.0)
 
 
 def render_pdf_bytes(placed: list[PlacedLabel], size: LabelSize) -> bytes:

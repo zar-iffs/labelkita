@@ -261,3 +261,72 @@ def test_pictograms_grow_where_there_is_room(qapp, table, layout, at_least):
     c = build_labels([ear_drops], Language.CHINESE, layout, table)[-1]
     placed = layout_label(c, LabelSize.STANDARD_90x60)
     assert placed.pictograms and all(p.rect.width() >= at_least for p in placed.pictograms)
+
+
+# --- indication tag (2026-12-16) ---
+
+LONG_IND = "Darah tinggi dan pencegahan serangan jantung"
+
+
+def _long_indication_table(tmp_path):
+    from labelkita.model import PhraseEntry
+    t = PhraseTable.load(MASTER_PATH, tmp_path / "local.csv")
+    t.add_local(PhraseEntry(kind="indication", key=LONG_IND, zh="高血压及预防心脏病发作",
+                            ta="உயர் இரத்த அழுத்தம் மற்றும் மாரடைப்பு தடுப்பு", plain_ms=LONG_IND, added_by="test"))
+    return t
+
+
+def test_indication_is_a_tag_with_room_for_its_frame(qapp, labels, table):
+    from labelkita import layout as L
+    placed = layout_label(content(labels, table, Language.CHINESE, Layout.STANDARD)[0], LabelSize.STANDARD_90x60)
+    [tag] = [t for t in placed.texts if t.role == "indication"]
+    assert tag.tag and not any(t.tag for t in placed.texts if t.role != "indication")
+    inner_w = tag.rect.width() - 2 * (L.TAG_PAD_X + L.TAG_FRAME)
+    text_h = L._height_mm(tag.text, tag.point_size, True, inner_w)
+    assert tag.rect.height() == pytest.approx(text_h + 2 * (L.TAG_PAD_Y + L.TAG_FRAME), abs=0.01)
+    assert placed.tag_style == "outline"
+
+
+@pytest.mark.parametrize("layout", list(Layout))
+@pytest.mark.parametrize("lang", [Language.CHINESE, Language.TAMIL, Language.MALAY])
+def test_tag_style_never_changes_layout(qapp, table, lang, layout):
+    real = read_phis_pdf(FIX / "phis-real-anon-5-meds.pdf")
+    contents = build_labels(real, lang, layout, table)
+    a = layout_labels(contents, LabelSize.FISICIEN_80x60, "outline")
+    b = layout_labels(contents, LabelSize.FISICIEN_80x60, "black")
+    assert [p.tag_style for p in b] == ["black"] * len(b)
+    assert [[(t.rect, t.point_size, t.text) for t in p.texts] for p in a] == \
+           [[(t.rect, t.point_size, t.text) for t in p.texts] for p in b]
+
+
+@pytest.mark.parametrize("size", list(LabelSize))
+@pytest.mark.parametrize("layout", list(Layout))
+@pytest.mark.parametrize("lang", [Language.CHINESE, Language.TAMIL, Language.MALAY])
+def test_long_indication_never_refuses_a_real_label(qapp, tmp_path, lang, layout, size):
+    real = [replace(l, indication=LONG_IND) for l in read_phis_pdf(FIX / "phis-real-anon-5-meds.pdf")]
+    placed = layout_labels(build_labels(real, lang, layout, _long_indication_table(tmp_path)), size)
+    per = 2 if layout is Layout.LOW_VISION else 1
+    for k in range(len(real)):
+        assert "indication" in {t.role for t in placed[k * per].texts}  # never lost from label 1
+
+
+def test_low_vision_label_two_drops_indication_repeat_before_refusing(qapp, table):
+    real = read_phis_pdf(FIX / "phis-real-anon-5-meds.pdf")
+    first, second = build_labels([real[2]], Language.TAMIL, Layout.LOW_VISION, table)
+    huge = " ".join(["உயர் இரத்த அழுத்தம் மற்றும் மாரடைப்பு தடுப்பு"] * 6)
+    second = replace(second, lines=[(r, huge if r == "indication" else t) for r, t in second.lines])
+    a, b = layout_labels([first, second], LabelSize.FISICIEN_80x60)
+    assert "indication" in {t.role for t in a.texts}
+    assert "indication" not in {t.role for t in b.texts} and "dose" in {t.role for t in b.texts}
+    # with room, the repeat stays
+    a, b = layout_labels(build_labels([real[4]], Language.TAMIL, Layout.LOW_VISION, table), LabelSize.STANDARD_90x60)
+    assert "indication" in {t.role for t in b.texts}
+
+
+def test_indication_sizes(qapp):
+    from labelkita import layout as L
+    from labelkita.layout import Style
+    assert L.STYLES[Layout.STANDARD]["indication"] == Style(9, 5, bold=True)
+    assert L.STYLES[Layout.HEARING]["indication"] == Style(10, 5, bold=True)
+    assert L.STYLES[Layout.LOW_VISION]["indication"] == Style(16, 12, bold=True)
+    assert L.LOW_VISION_SECOND["indication"] == Style(11, 5, bold=True)

@@ -69,21 +69,33 @@ _SMALL = {
 STYLES: dict[Layout, dict[str, Style]] = {
     Layout.STANDARD: {**_SMALL, "drug": Style(8.5, 6, bold=True), "dose": Style(12, 8, bold=True),
                       "instruction": Style(10, 7, bold=True), "notes": Style(7, 5),
-                      "indication": Style(7, 5.5)},
+                      "indication": Style(9, 5, bold=True)},
     Layout.HEARING: {**_SMALL, "drug": Style(9, 7, bold=True), "dose": Style(15, 9, bold=True),
                      "instruction": Style(12, 7.5, bold=True), "notes": Style(8, 5.5),
-                     "indication": Style(8, 6)},
+                     "indication": Style(10, 5, bold=True)},
     Layout.LOW_VISION: {**_SMALL, "patient": Style(7, 5.5), "drug": Style(16, 12, bold=True),
                         "dose": Style(24, 12, bold=True), "instruction": Style(20, 12, bold=True),
                         "notes": Style(12, 7, bold=True),
-                        "indication": Style(14, 12, bold=True), "warning": Style(7, 5, bold=True, center=True)},
+                        "indication": Style(16, 12, bold=True), "warning": Style(7, 5, bold=True, center=True)},
 }
 # The dose grid is a drawing: for it, pt and min_pt are its height in millimetres.
 STYLES[Layout.STANDARD][GRID_ROLE] = Style(10, 7)
 STYLES[Layout.HEARING][GRID_ROLE] = Style(13, 8)
 STYLES[Layout.LOW_VISION][GRID_ROLE] = Style(18, 10)
 # Low vision label 2 is about how to take the medicine; the drug name is already big on label 1.
-LOW_VISION_SECOND = {**STYLES[Layout.LOW_VISION], "drug": Style(9, 7, bold=True)}
+LOW_VISION_SECOND = {**STYLES[Layout.LOW_VISION], "drug": Style(9, 7, bold=True),
+                     "indication": Style(11, 5, bold=True)}
+# The indication ("what it's for") is printed as a tag: in a black frame ("outline", the default,
+# safe on any label printer) or white on black ("black"). Both take exactly the same room: the
+# layout sets aside the padding and frame, in mm, around the words.
+TAG_ROLES = {"indication"}
+TAG_STYLES = ("outline", "black")
+TAG_PAD_X = 0.9
+TAG_PAD_Y = 0.3
+TAG_FRAME = 0.45
+TAG_RADIUS = 0.8
+TAG_INSET_X = TAG_PAD_X + TAG_FRAME
+TAG_INSET_Y = TAG_PAD_Y + TAG_FRAME
 # Pictogram width in mm. Each label gets the biggest size from PICTO_MM down to PICTO_FLOOR_MM
 # at which no line of words is smaller than with PICTO_FLOOR_MM pictograms (words come first).
 # A USP pictogram is drawn this wide too (taller, because its English caption sits under the
@@ -104,6 +116,12 @@ class PlacedText:
     point_size: float
     bold: bool
     center: bool
+    tag: bool = False   # rect is the whole tag; the words sit inside tag_inner(rect)
+
+
+def tag_inner(r: QRectF) -> QRectF:
+    """Where a tag's words go inside its rect."""
+    return r.adjusted(TAG_INSET_X, TAG_INSET_Y, -TAG_INSET_X, -TAG_INSET_Y)
 
 
 @dataclass(frozen=True)
@@ -121,6 +139,7 @@ class PlacedLabel:
     pictograms: list[PlacedPictogram]
     size: LabelSize
     unverified: bool
+    tag_style: str = "outline"
 
 
 _fonts_loaded = False
@@ -266,15 +285,28 @@ def _place_pictograms(c: LabelContent, size: LabelSize, avail_h: float,
     return out, cols * (s + PICTO_GAP)
 
 
-def layout_label(c: LabelContent, size: LabelSize) -> PlacedLabel:
-    """The dose grid only repeats the dose line, so if the label is too full it is left off
-    rather than refusing the label."""
-    try:
-        return _layout(c, size)
-    except DoesNotFit:
-        if not any(r == GRID_ROLE for r, _ in c.lines):
-            raise
-        return _layout(replace(c, lines=[(r, t) for r, t in c.lines if r != GRID_ROLE]), size)
+def _is_low_vision_second(c: LabelContent) -> bool:
+    return c.layout is Layout.LOW_VISION and any(r == "dose" for r, _ in c.lines)
+
+
+def layout_label(c: LabelContent, size: LabelSize, tag_style: str = "outline",
+                 drop_repeat: bool = True) -> PlacedLabel:
+    """Before a too-full label is refused: the dose grid is left off (it only repeats the dose
+    line); then, on low vision label 2, the indication tag is left off (label 1 shows it big).
+    Every line has already shrunk to its smallest size by then."""
+    without_grid = replace(c, lines=[(r, t) for r, t in c.lines if r != GRID_ROLE])
+    tries = [c]
+    if without_grid.lines != c.lines:
+        tries.append(without_grid)
+    if drop_repeat and _is_low_vision_second(c) and any(r in TAG_ROLES for r, _ in c.lines):
+        tries.append(replace(without_grid, lines=[(r, t) for r, t in without_grid.lines if r not in TAG_ROLES]))
+    for k, attempt in enumerate(tries):
+        try:
+            return replace(_layout(attempt, size), tag_style=tag_style)
+        except DoesNotFit:
+            if k == len(tries) - 1:
+                raise
+    raise AssertionError("unreachable")
 
 
 def _layout(c: LabelContent, size: LabelSize) -> PlacedLabel:
@@ -314,9 +346,15 @@ def _layout_at(c: LabelContent, size: LabelSize, picto_mm: float,
     def shown():
         return [t if r == GRID_ROLE else _with_breaks(r, t, pt, styles[r].bold, text_w) for (r, t), pt in zip(lines, pts)]
 
+    def height(r: str, t: str, pt: float) -> float:
+        if r == GRID_ROLE:
+            return min(pt, text_w / GRID_ASPECT)
+        if r in TAG_ROLES:
+            return _height_mm(t, pt, styles[r].bold, text_w - 2 * TAG_INSET_X) + 2 * TAG_INSET_Y
+        return _height_mm(t, pt, styles[r].bold, text_w)
+
     def heights():
-        return [min(pt, text_w / GRID_ASPECT) if r == GRID_ROLE else _height_mm(t, pt, styles[r].bold, text_w)
-                for (r, _), t, pt in zip(lines, shown(), pts)]
+        return [height(r, t, pt) for (r, _), t, pt in zip(lines, shown(), pts)]
 
     hs = heights()
     while sum(hs) + GAP * (len(lines) - 1) > avail_h:
@@ -338,12 +376,12 @@ def _layout_at(c: LabelContent, size: LabelSize, picto_mm: float,
         if r == "warning" and i == len(lines) - 1:
             y += spare  # warning sits at the bottom edge
         st = styles[r]
-        placed.append(PlacedText(r, t, QRectF(MARGIN, y, text_w, h), pt, st.bold, st.center))
+        placed.append(PlacedText(r, t, QRectF(MARGIN, y, text_w, h), pt, st.bold, st.center, r in TAG_ROLES))
         y += h + GAP
     return PlacedLabel(placed, pics, size, c.unverified)
 
 
-def layout_labels(contents: list[LabelContent], size: LabelSize) -> list[PlacedLabel]:
+def layout_labels(contents: list[LabelContent], size: LabelSize, tag_style: str = "outline") -> list[PlacedLabel]:
     """Lay out every label. On a low vision pair, if the how-to-take label (2) is too full,
     its notes move to label 1 (which has room) so the dose and instruction stay large."""
     out: list[PlacedLabel] = []
@@ -354,20 +392,23 @@ def layout_labels(contents: list[LabelContent], size: LabelSize) -> list[PlacedL
         pair = (c.layout is Layout.LOW_VISION and nxt is not None and nxt.layout is Layout.LOW_VISION
                 and not any(r == "dose" for r, _ in c.lines) and any(r == "dose" for r, _ in nxt.lines))
         if not pair:
-            out.append(layout_label(c, size))
+            out.append(layout_label(c, size, tag_style))
             i += 1
             continue
-        try:
-            out += [layout_label(c, size), layout_label(nxt, size)]
+        try:  # label 2 keeps its indication repeat unless moving the notes isn't enough
+            out += [layout_label(c, size, tag_style), layout_label(nxt, size, tag_style, drop_repeat=False)]
         except DoesNotFit:
             notes = [(r, t) for r, t in nxt.lines if r == "notes"]
             if not notes:
-                raise
+                out += [layout_label(c, size, tag_style), layout_label(nxt, size, tag_style)]
+                i += 2
+                continue
             first = list(c.lines)
             at = next((k for k, (r, _) in enumerate(first) if r in ("instruction_ms", "quantity_date")), len(first))
             first[at:at] = notes
             second = [(r, t) for r, t in nxt.lines if r != "notes"]
-            out += [layout_label(replace(c, lines=first), size), layout_label(replace(nxt, lines=second), size)]
+            out += [layout_label(replace(c, lines=first), size, tag_style),
+                    layout_label(replace(nxt, lines=second), size, tag_style)]
         i += 2
     return out
 
