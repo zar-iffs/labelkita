@@ -6,11 +6,17 @@ back as one readable line, so a failing check says exactly what to fix.
 """
 from __future__ import annotations
 
+import html
 import re
 
 from PySide6.QtCore import QRect, Qt
 from PySide6.QtWidgets import (QAbstractButton, QAbstractScrollArea, QApplication, QComboBox, QGroupBox, QLabel,
                                QLineEdit, QScrollBar, QWidget)
+
+# Windows draws a title bar of about 30 screen points above every window; the off-screen platform the
+# check runs on reports none, so it is added before comparing a window with the screen. (v0.1.6: the
+# Import USP dialog was 448 tall on a 464 screen, "fitted", and lost its buttons under the taskbar.)
+TITLE_BAR = 32
 
 # Qt sizes widgets from their normal state; a :hover/:checked/:default state that changes these is drawn
 # bigger than the widget it sits in.
@@ -86,8 +92,10 @@ def _own_problems(w: QWidget) -> list[str]:
                 out.append(f"{_name(w)} needs {need_h}px height at width {width}, has {height}")
             # a single word longer than the line cannot wrap
             cr = w.contentsRect().width() - 2 * max(w.indent(), 0)
-            plain = re.sub(r"<[^>]+>", " ", w.text())
-            longest = max((_text_width(w, word) for word in plain.split()), default=0)
+            plain = html.unescape(re.sub(r"<[^>]+>", " ", w.text()))
+            # a zero-width space is a place where a long word (a web address) may break
+            words = plain.replace("\u200b", " ").split()
+            longest = max((_text_width(w, word) for word in words), default=0)
             if longest > cr + 1:
                 out.append(f"{_name(w)} has a word {longest}px wide in a {cr}px line")
         else:
@@ -158,9 +166,13 @@ def problems(top: QWidget) -> list[str]:
     if screen is not None and top.isWindow():
         avail = screen.availableGeometry()
         frame = top.frameGeometry()
-        if frame.width() > avail.width() or frame.height() > avail.height():
-            out.append(f"[{top.windowTitle()}] window {frame.width()}x{frame.height()} is bigger than the "
-                       f"screen {avail.width()}x{avail.height()}")
+        w, h = frame.width(), frame.height()
+        title = top.geometry().top() - frame.top()
+        if title < TITLE_BAR:  # no real title bar reported (the off-screen test platform): add Windows' own
+            h += TITLE_BAR - title
+        if w > avail.width() or h > avail.height():
+            out.append(f"[{top.windowTitle()}] window {w}x{h} (with its title bar) is bigger than the "
+                       f"screen {avail.width()}x{avail.height()}, so its edge is cut off")
     for sa in [top] * isinstance(top, QAbstractScrollArea) + top.findChildren(QAbstractScrollArea):
         if not sa.isVisible() or sa.window() is not top:
             continue
