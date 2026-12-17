@@ -1,0 +1,32 @@
+# Optional offline translation helper ("Suggest translation" in Contribute).
+# Not part of the main app download: it is a separate zip that the app downloads only when a
+# pharmacist asks for it. This workflow converts the model, checks suggestions on sample
+# phrases (see the run's Summary), and builds the Windows helper.
+name: translator
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["translator/**", ".github/workflows/translator.yml"]
+  pull_request:
+    paths: ["translator/**", ".github/workflows/translator.yml"]
+  workflow_dispatch:
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [nllb-600m, nllb-1.3b, m2m100-418m]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --extra-index-url https://download.pytorch.org/whl/cpu torch "transformers<5" sentencepiece ctranslate2 huggingface_hub protobuf
+      - run: python translator/make_model.py ${{ matrix.model }} model
+      - name: Sample suggestions
+        run: python translator/eval_samples.py model | tee -a "$GITHUB_STEP_SUMMARY" samples-${{ matrix.model }}.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: samples-${{ matrix.model }}
+          path: samples-${{ matrix.model }}.md
