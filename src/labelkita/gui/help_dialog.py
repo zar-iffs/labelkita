@@ -36,6 +36,11 @@ FAQ = [
     ("How do I add words or pictograms?",
      "Use Contribute (the pen icon). Add the Malay wording exactly as MyPhIS prints it, with its translation, "
      "then export your contributions and send the file to the phrase list keeper."),
+    ("What does Suggest translation do?",
+     "In Contribute, it fills empty Chinese and Tamil boxes with a machine translation of the Malay wording, "
+     "to save typing. It runs offline on this computer (a one-time optional download of about 600 MB) and "
+     "never sends anything. Suggestions are often wrong, especially disease names: check and correct them, "
+     "tick 'I have checked', then Save word. Nothing prints from a suggestion you haven't saved."),
     ("What about fully blind patients?",
      "Click 'Blind or Deaf (BIM)? LUMOKU' beside 'Choose a layout'. It opens KKM's LUMOKU website in "
      "your browser, where you make their QR label as usual. Only the website's address is opened; no "

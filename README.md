@@ -15,6 +15,7 @@ Patient details never leave the computer. Nothing is saved after printing.
 2. **Use:** save the label PDF from MyPhIS, then drag it onto the window (one PDF at a time, so patients never get mixed up) or click the drop area. Choose the language and layout, check the preview, and click *Print*. Pick your label printer the first time; the app remembers it. Choose 8 x 6 cm for FiSiCien printers.
 3. **New wording:** if the label has wording the app hasn't seen, it asks for a translation before printing. Only fill this in if you speak that language. Your entry is used straight away and is shown as *not yet verified* until a verifier checks it.
 4. **Contribute (pen icon):** add words or SVG pictograms, then *Export my contributions* and send the zip to the phrase list keeper.
+   *Suggest translation* fills empty Chinese and Tamil boxes with an offline machine suggestion (NLLB-200, optional ~600 MB helper downloaded on first use, non-commercial licence). It must be checked and ticked before Save word; labels print only from the phrase table.
 5. **Updates (i icon):** *Check for updates* downloads the latest phrase list and pictograms. It sends nothing about you or your patients.
 6. **Help (? icon):** how it works and FAQ.
 
