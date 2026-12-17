@@ -14,6 +14,7 @@ dev = ["pytest", "pytest-qt", "reportlab", "pyinstaller"]
 
 [project.scripts]
 labelkita = "labelkita.app:main"
+labelkita2 = "labelkita2.app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
