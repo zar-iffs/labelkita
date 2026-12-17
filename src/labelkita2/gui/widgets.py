@@ -134,6 +134,10 @@ class MedicineCard(QFrame):
             f = label(FLAG_TEXT.format(w=w), "NoPictureFlag")
             self.flags.append(f)
             v.addWidget(f)
+        if getattr(medicine, "dose_not_chinese", False):
+            f = label("Dose line kept in Malay: not in the Chinese set. Explain it at the counter.", "NoPictureFlag")
+            self.flags.append(f)
+            v.addWidget(f)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
 
     def set_width(self, width: int) -> None:

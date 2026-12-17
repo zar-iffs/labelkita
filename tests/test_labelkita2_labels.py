@@ -69,3 +69,53 @@ def test_picture_led_fits_on_both_sizes(usp_home):
 def test_defaults_unchanged(usp_home):
     for c in _build():
         assert c.picture_led is False and c.no_picture == ()
+
+
+# ---- Chinese dose line (design B) and no indication repeat on label 2
+
+from labelkita.layout import LabelSize as _LS
+from labelkita2.chinese_dose import chinese_dose
+from labelkita2.labels import build_medicines
+
+
+@pytest.mark.parametrize("line,want", [
+    ("Ambil 6 biji 1 Kali Sehari", "每次 6 粒\n每天 1 次"),
+    ("Titis 1 titis 3 kali sehari", "每次 1 滴\n每天 3 次"),
+    ("Masukkan 1 supp 2 kali sehari, bila perlu", "每次 1 粒\n每天 2 次\n需要时使用"),
+    ("Suntik 1 unit 2 kali sehari", "每次 1 单位\n每天 2 次"),
+    ("Ambil 1 kapsul 1 Kali Sehari", "每次 1 粒\n每天 1 次"),
+    ("Ambil 1/2 biji 2 kali sehari", "每次 1/2 粒\n每天 2 次"),
+    ("Ambil 1 1/2 biji 2 kali sehari", "每次 1 1/2 粒\n每天 2 次"),
+    ("Sedut 2 puff", "每次 2 喷"),
+])
+def test_chinese_dose_set(line, want):
+    assert chinese_dose(line) == want
+
+
+@pytest.mark.parametrize("line", [
+    "Ambil 1 sudu 3 kali sehari", "Ambil 1 biji setiap 8 jam", "Ambil 1 biji 2 kali sehari, 1 jam sebelum makan",
+    "Ikut arahan doktor", ""])
+def test_chinese_dose_outside_set_stays_malay(line):
+    assert chinese_dose(line) is None
+
+
+def _meds(**kw):
+    table = PhraseTable.load(MASTER_PATH, None)
+    return build_medicines(read_phis_pdf(FIX), table, _LS.STANDARD_90x60, **kw)
+
+
+def test_label_2_has_no_indication_label_1_keeps_it(usp_home):
+    for m in _meds():
+        first, second = m.labels
+        assert not any(t.role == "indication" for t in second.texts)
+    assert any(t.role == "indication" for t in _meds()[0].labels[0].texts)
+
+
+def test_chinese_dose_on_label_2_only(usp_home):
+    base, zh = _meds(), _meds(chinese_dose_line=True)
+    assert not any(m.dose_not_chinese for m in zh)
+    for b, z in zip(base, zh):
+        assert [t.text for t in b.labels[0].texts] == [t.text for t in z.labels[0].texts]
+    second = {t.role: " ".join(t.text.split()) for t in zh[1].labels[1].texts}  # layout may add breaks / nbsp
+    assert second["dose"] == "每次 6 粒 每天 1 次"
+    assert "6 biji 1 Kali Sehari" in second["instruction_ms"]
