@@ -21,6 +21,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 labelkita = ["data/*.csv", "data/*.svg", "data/ui/*.svg", "data/pictograms/*.svg", "fonts/*"]
+labelkita2 = ["data/*.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

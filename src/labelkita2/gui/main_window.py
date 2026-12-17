@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QGridLayout, Q
 
 from labelkita import usp
 from .icons import icon
-from labelkita.gui.logo import logo_pixmap
+from .logo import logo_pixmap
 from labelkita.layout import DoesNotFit
 from labelkita.model import ReadError
 from labelkita.phis_reader import read_phis_pdf
