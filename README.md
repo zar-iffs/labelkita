@@ -9,6 +9,16 @@ An offline Windows app that turns a label PDF saved from MyPhIS into labels a pa
 
 Patient details never leave the computer. Nothing is saved after printing.
 
+## LabelKita 2.0 (picture labels for low literacy)
+
+A second app in this repository: `src/labelkita2/`, exe `LabelKita2.exe`. Same workflow (drop one MyPhIS PDF, check, print, all offline), but one fixed label: MyPhIS's Malay words in large print, two labels per medicine, **USP pictograms only**, no translation and no layout or pictogram choices. Where USP has no picture for an instruction, the label keeps the words and the screen marks it in yellow so the pharmacist explains it at the counter.
+
+- **USP pictograms:** never in this repository or its downloads. On first launch each computer imports its own GIF zip from USP (the screen lists the steps).
+- **Own folder:** settings and USP pictures live in `%APPDATA%\LabelKita2`, apart from the 0.1.x app's.
+- **Versions:** 2.0.0, 2.0.1 and so on, in `src/labelkita2/__init__.py`. The 0.1.x app keeps its own numbers.
+- **Releases:** only with *Actions > release2 > Run workflow*. It publishes tag `v2.x.y` with `labelkita2-<version>-windows.zip` and never marks it "latest", because the 0.1.x app reads the latest release for its own updates. Don't publish 2.0 releases by hand. Every push also builds a test copy (`labelkita2-portable-windows` under the run's Artifacts).
+- **Developers:** `python -m labelkita2.app`; fit check `python scripts/check_ui_fit_2.py --screen 1366x768 --scale 1.5`. Design and plan: `docs/superpowers/specs/2026-12-17-labelkita-2-design.md`, `docs/superpowers/plans/2026-12-17-labelkita-2.md`.
+
 ## For pharmacists
 
 1. **Install:** download `labelkita-<version>-windows.zip` from the [latest release](https://github.com/zar-iffs/labelkita/releases/latest), unzip it anywhere (Desktop or a USB stick) and run `LabelKita.exe`. No installer or admin rights needed.

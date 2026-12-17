@@ -24,6 +24,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   windows:
+    # LabelKita 2.0 releases (tags v2.*) are published by release2.yml, never by this workflow
+    if: github.event_name != 'release' || !startsWith(github.event.release.tag_name, 'v2.')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

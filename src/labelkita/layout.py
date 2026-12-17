@@ -106,6 +106,10 @@ PICTO_MIN_MM = 6.0
 # dose grid is then the first picture in the column).
 PICTO_MM_PF = {Layout.STANDARD: 22.0, Layout.LOW_VISION: 26.0}
 PICTO_BONUS_MM_PF = {Layout.STANDARD: 28.0, Layout.LOW_VISION: 30.0}
+# LabelKita 2.0 only (LabelContent.picture_led): pictures start this big and the words make room. If
+# the words would go below their smallest size, the floor steps down 1 mm at a time to PICTO_FLOOR_MM.
+PICTO_LED_MM = {Layout.STANDARD: 22.0, Layout.LOW_VISION: 28.0}
+PICTO_LED_FLOOR_MM = {Layout.STANDARD: 18.0, Layout.LOW_VISION: 24.0}
 CAPTION_PT = {Layout.STANDARD: 7.0, Layout.LOW_VISION: 10.0}
 # Room left over after everything fits goes to what matters most: the dose line first, then the
 # instructions grow (half a point at a time) up to these sizes. They never grow past
@@ -344,10 +348,29 @@ def _layout(c: LabelContent, size: LabelSize) -> PlacedLabel:
         if pf is not None:
             return pf
         return _layout(replace(c, picture_first=False, today=None), size)  # as big as today
-    base = _layout_at(c, size, PICTO_FLOOR_MM[c.layout])
+    if c.picture_led:
+        return _layout_picture_led(c, size)
+    return _layout_words_first(c, size, PICTO_FLOOR_MM[c.layout], PICTO_MM[c.layout])
+
+
+def _layout_picture_led(c: LabelContent, size: LabelSize) -> PlacedLabel:
+    """LabelKita 2.0: the words-first sizing below, but with pictures from PICTO_LED_FLOOR_MM up to
+    PICTO_LED_MM; the floor steps down to the usual PICTO_FLOOR_MM before the label is refused."""
+    floor = PICTO_LED_FLOOR_MM[c.layout]
+    while True:
+        try:
+            return _layout_words_first(c, size, floor, max(floor, PICTO_LED_MM[c.layout]))
+        except DoesNotFit:
+            if floor - PICTO_STEP_MM < PICTO_FLOOR_MM[c.layout] - 1e-9:
+                raise
+            floor -= PICTO_STEP_MM
+
+
+def _layout_words_first(c: LabelContent, size: LabelSize, floor_mm: float, top_mm: float) -> PlacedLabel:
+    base = _layout_at(c, size, floor_mm)
     best = None
-    s = PICTO_MM[c.layout]
-    while s > PICTO_FLOOR_MM[c.layout] + 1e-9:
+    s = top_mm
+    while s > floor_mm + 1e-9:
         try:
             big = _layout_at(c, size, s, [t.point_size for t in base.texts])
             # nor may the dose line or instructions break onto more lines than with floor pictograms
@@ -359,8 +382,8 @@ def _layout(c: LabelContent, size: LabelSize) -> PlacedLabel:
             pass
         s -= PICTO_STEP_MM
     if best is None:
-        best = _layout_at(c, size, PICTO_FLOOR_MM[c.layout], grow=True)
-        s = PICTO_FLOOR_MM[c.layout]
+        best = _layout_at(c, size, floor_mm, grow=True)
+        s = floor_mm
     # Bonus room: pictures may grow further (up to PICTO_BONUS_MM) only if every line of words,
     # small print included, stays exactly as big as it is now.
     pts = [t.point_size for t in best.texts]

@@ -1,0 +1,80 @@
+# Publishes a LabelKita 2.0 release (the picture app) with the portable Windows app attached.
+#
+# Manual only: Actions > release2 > Run workflow. It reads the version in src/labelkita2/__init__.py
+# (e.g. 2.0.0), stops if tag v2.0.0 already exists, runs the fit check and tests, builds
+# LabelKita2.exe and publishes release v2.0.0 with labelkita2-2.0.0-windows.zip.
+#
+# The release is NEVER marked "latest": the 0.1.x app reads releases/latest for its own updates and
+# must keep seeing its own line. Publish 2.0 releases only with this workflow, not by hand.
+name: release2
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release2
+  cancel-in-progress: false
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - name: Read app version
+        id: version
+        shell: bash
+        run: |
+          app=$(python -c "import labelkita2; print(labelkita2.__version__)")
+          tag="v$app"
+          case "$tag" in v2.*) ;; *) echo "::error::LabelKita 2.0 versions must start with 2. (got $app)"; exit 1;; esac
+          if [ -n "$(git tag --list "$tag")" ]; then
+            echo "::error::$tag is already released. Change the version in src/labelkita2/__init__.py first."
+            exit 1
+          fi
+          echo "version=$app" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Check that no text is cut off
+        env:
+          QT_QPA_PLATFORM: offscreen
+        shell: bash
+        run: |
+          fail=0
+          for screen in 1280x720 1366x768 1600x900 1920x1080; do
+            for scale in 1 1.25 1.5 1.75 2; do
+              python -X faulthandler scripts/check_ui_fit_2.py --screen $screen --scale $scale --shots "ui-fit-2/$screen-$scale" || fail=1
+            done
+          done
+          exit $fail
+      - name: Keep the window pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-fit-2-screenshots
+          path: ui-fit-2
+          retention-days: 14
+      - name: Tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: pytest -q
+      - name: Build portable app
+        run: pyinstaller build/labelkita2.spec --noconfirm --distpath dist --workpath build/out2
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path dist/LabelKita2 -DestinationPath "dist/labelkita2-${{ steps.version.outputs.version }}-windows.zip"
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: LabelKita ${{ steps.version.outputs.version }}
+          make_latest: false
+          body: |
+            **LabelKita 2.0 (picture labels).** Download labelkita2-${{ steps.version.outputs.version }}-windows.zip below. Unzip it anywhere and run LabelKita2.exe. No installer or admin rights needed.
+            If Windows shows "Windows protected your PC", click More info > Run anyway (the app isn't code-signed).
+            USP pictograms are not included: each pharmacy imports its own copy from USP on first launch.
+          files: dist/labelkita2-${{ steps.version.outputs.version }}-windows.zip
