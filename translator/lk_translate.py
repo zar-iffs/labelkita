@@ -46,8 +46,9 @@ class Translator:
         source = [self.info["source"]] + tokens + ["</s>"]
         results = self.model.translate_batch(
             [source] * len(targets), target_prefix=[[codes[t]] for t in targets],
-            beam_size=4, max_decoding_length=128, repetition_penalty=1.1,
-            disable_unk=True)  # NLLB lacks some Chinese characters and would print ⁇
+            beam_size=4, max_decoding_length=128, repetition_penalty=1.1)
+        # NLLB lacks some Chinese characters and prints ⁇ for them. That is left in on purpose: a visible
+        # gap tells the pharmacist a word is missing, where forcing a guess gave fluent wrong words in tests.
         out = {}
         for t, r in zip(targets, results):
             hyp = [x for x in r.hypotheses[0][1:] if x not in ("</s>",)]
@@ -56,7 +57,7 @@ class Translator:
 
     @staticmethod
     def _tidy(text: str, src: str) -> str:
-        text = text.replace("⁇", "").strip()
+        text = text.strip()
         # labels don't end with a full stop unless the Malay did
         if not src.rstrip().endswith((".", "!", "?")):
             text = text.rstrip(" .。")
