@@ -26,7 +26,7 @@ def fake_helper(tmp_path, monkeypatch):
             open({str(log)!r}, "a", encoding="utf-8").write(req["text"] + "\\n")
             out = {{"zh": "机器建议", "ta": "இயந்திர பரிந்துரை"}}
             print(json.dumps({{k: out[k] for k in req["targets"]}}, ensure_ascii=False), flush=True)
-    """))
+    """), encoding="utf-8")
     monkeypatch.setenv("LABELKITA_TRANSLATOR", f'"{sys.executable}" "{script}"')
     return log
 
