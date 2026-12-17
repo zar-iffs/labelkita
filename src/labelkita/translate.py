@@ -113,9 +113,17 @@ class _Collector:
         self.picture_first = picture_first
         self.missing: list[tuple[str, str, object]] = []
         self.used: list[PhraseEntry] = []
+        self.no_picture: list[str] = []  # USP mode: MyPhIS wordings with a picture USP lacks
+
+    def _note_no_picture(self, kind: str, key: str, e: PhraseEntry | None) -> None:
+        if not self.use_usp or kind not in ("phrase", "route") or e is None or key in self.no_picture:
+            return
+        if any(self._draw_name(n) is None for n, _ in self._picto_tokens(e)):
+            self.no_picture.append(key)
 
     def get(self, kind: str, key: str, fallback: str | None = None) -> str:
         e = self.table.resolve(kind, key, self.lang)
+        self._note_no_picture(kind, key, e)
         text = e.text_for(self.lang) if e else ""
         if e and text.strip() == OMIT:
             self.used.append(e)  # no words in this language; its pictograms say it
@@ -312,7 +320,8 @@ def _usp_schedule(slots, ours: list[str], pics: list[str], once_morning: bool = 
 
 def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
          missing: list, use_usp: bool = False,
-         malay_indications: frozenset[str] = frozenset(), picture_first: bool = False) -> list[LabelContent]:
+         malay_indications: frozenset[str] = frozenset(), picture_first: bool = False,
+         morning_rule: bool = False, picture_led: bool = False) -> list[LabelContent]:
     malay = lang is Language.MALAY
     c = _Collector(table, lang, required=not malay, use_usp=use_usp, picture_first=picture_first and not malay)
     sep = _SEP.get(lang, ", ")
@@ -352,7 +361,7 @@ def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
     slots = parse_instruction([label.dose_line])
     if c.use_usp:  # the dose grid is LabelKita's own drawing, so never on a USP label (no mixing)
         grid = ""
-        pics = _usp_schedule(slots, c.our_names(), pics, once_morning=c.picture_first)
+        pics = _usp_schedule(slots, c.our_names(), pics, once_morning=c.picture_first or morning_rule)
     else:
         grid = dose_grid(slots.dose, slots.unit, slots.times_per_day, pics)
     if grid:  # the grid shows the times, so the separate time-of-day pictograms go
@@ -380,6 +389,8 @@ def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
     else:
         lines = [facility, patient, ids, drug, *ind, *how, *originals, supply, warn]
         out = [LabelContent(lines, pics, unverified, lang, layout, captions, c.picture_first)]
+    if picture_led or morning_rule:  # LabelKita 2.0: on the how-to-take label (the one with pictures)
+        out[-1] = replace(out[-1], picture_led=picture_led, no_picture=tuple(c.no_picture))
     missing.extend(m for m in c.missing if m not in missing)
     return out
 
@@ -387,17 +398,22 @@ def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
 def build_labels(labels: list[PhisLabel], lang: Language, layout: Layout,
                  table: PhraseTable, pictogram_set: str = "ours",
                  malay_indications: frozenset[str] = frozenset(),
-                 picture_first: bool = True) -> list[LabelContent]:
+                 picture_first: bool = True, morning_rule: bool = False,
+                 picture_led: bool = False) -> list[LabelContent]:
     """pictogram_set: "ours" (LabelKita's own) or "usp" (the imported USP set).
     malay_indications: MyPhIS indications (normalised) that have no translation yet and that the
     pharmacist chose to print in Malay for now (MyPhIS's own words in the tag); such labels are marked unverified.
     picture_first: leave off selected-language words that the pictures already say (Zar, 2026-12-16;
-    on every label size)."""
+    on every label size).
+    morning_rule, picture_led: LabelKita 2.0 only (off for 0.1.x). morning_rule: once a day shows
+    USP 67 "Take in the morning" in Malay too. picture_led: label 2 starts with big pictures and its
+    words make room (layout.PICTO_LED_MM). Either one also fills LabelContent.no_picture."""
     use_usp = pictogram_set == "usp"
     missing: list = []
     out: list[LabelContent] = []
     for label in labels:
-        new = _one(label, lang, layout, table, missing, use_usp, malay_indications, picture_first)
+        new = _one(label, lang, layout, table, missing, use_usp, malay_indications, picture_first,
+                   morning_rule, picture_led)
         if picture_first and lang is not Language.MALAY:
             today = _one(label, lang, layout, table, [], use_usp, malay_indications)
             new = [replace(n, today=t) for n, t in zip(new, today)]

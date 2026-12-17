@@ -80,6 +80,10 @@ class LabelContent:
     captions: dict[str, str] = field(default_factory=dict)  # pictogram name -> small text under it
     picture_first: bool = False  # words the pictures already say are left off; pictures grow
     today: "LabelContent | None" = None  # picture first: the same label as today, whose word sizes are the floor
+    # LabelKita 2.0 only (off in 0.1.x): pictures start big and the words make room (layout.PICTO_LED_*)
+    picture_led: bool = False
+    # LabelKita 2.0 only: MyPhIS wordings on this label that the USP set has no picture for (shown on screen)
+    no_picture: tuple[str, ...] = ()
 
 
 class ReadError(Exception):
