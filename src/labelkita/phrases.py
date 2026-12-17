@@ -81,6 +81,58 @@ def _write(path: Path, entries) -> None:
     tmp.replace(path)
 
 
+def _content(e: PhraseEntry) -> tuple:
+    return (e.zh, e.ta, e.sem, e.plain_ms, tuple(e.pictograms))
+
+
+TEXT_COLUMNS = ("zh", "ta", "sem", "plain_ms", "pictograms")
+
+
+def merge_contributions(master_rows: list[dict], contrib_rows: list[dict]) -> tuple[list[dict], dict]:
+    """Merge rows exported from Contribute into the main phrase list's rows.
+
+    Returns (new master rows, report). Every merged row is marked not yet verified
+    (verified_by empty). A verified main-list row is never changed: a different contribution
+    for it is only reported, for the keeper to review by hand. Existing rows keep their order;
+    new words go at the end."""
+    rows = [{c: (r.get(c) or "") for c in COLUMNS} for r in master_rows]
+    index = {(r["kind"].strip(), norm(r["key"])): i for i, r in enumerate(rows)}
+    report = {"added": [], "updated": [], "same": [], "verified_conflict": [], "rejected": []}
+    for raw in contrib_rows:
+        kind, key = (raw.get("kind") or "").strip(), " ".join((raw.get("key") or "").split())
+        if not kind or not key:
+            continue
+        new = {c: (raw.get(c) or "").strip() for c in TEXT_COLUMNS}
+        new["pictograms"] = ";".join(p.strip() for p in new["pictograms"].split(";") if p.strip())
+        label = f"{kind}: {key}"
+        if kind == "template":
+            bad = [f"{c} {template_problem(key, new[c])}" for c in TEXT_COLUMNS[:4]
+                   if template_problem(key, new[c])]
+            if bad:
+                report["rejected"].append(f"{label} ({'; '.join(bad)})")
+                continue
+        added_by = (raw.get("added_by") or "").strip()
+        i = index.get((kind, norm(key)))
+        if i is None:
+            rows.append({"kind": kind, "key": key, **new, "added_by": added_by, "verified_by": ""})
+            index[(kind, norm(key))] = len(rows) - 1
+            report["added"].append(label)
+            continue
+        old = rows[i]
+        merged = {c: new[c] or old[c].strip() for c in TEXT_COLUMNS}
+        if all(merged[c] == old[c].strip() for c in TEXT_COLUMNS):
+            report["same"].append(label)
+        elif old["verified_by"].strip():
+            changed = ", ".join(c for c in TEXT_COLUMNS if merged[c] != old[c].strip())
+            report["verified_conflict"].append(f"{label} (differs in {changed})")
+        else:
+            old.update(merged)
+            old["added_by"] = added_by or old["added_by"]
+            old["verified_by"] = ""
+            report["updated"].append(label)
+    return rows, report
+
+
 class PhraseTable:
     def __init__(self, master: dict, local: dict, local_path: Path | None):
         self._master, self._local, self._local_path = master, local, local_path
@@ -114,9 +166,21 @@ class PhraseTable:
         self._local[(e.kind, norm(e.key))] = e
         _write(self._local_path, self._local.values())
 
+    def contributions(self) -> list[PhraseEntry]:
+        """Local entries worth sending back: new words, or words whose wording or pictograms
+        differ from the main list (an update may already carry a word this computer saved)."""
+        out = []
+        for k, e in self._local.items():
+            m = self._master.get(k)
+            if m is None or _content(m) != _content(e):
+                out.append(e)
+        return out
+
     def export_local(self, dest: Path) -> int:
-        _write(Path(dest), self._local.values())
-        return len(self._local)
+        """Write only the new or changed local entries; return how many."""
+        entries = self.contributions()
+        _write(Path(dest), entries)
+        return len(entries)
 
     def local_entries(self) -> list[PhraseEntry]:
         return list(self._local.values())

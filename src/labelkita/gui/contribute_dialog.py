@@ -23,6 +23,16 @@ def contrib_pictogram_dir() -> Path:
     return d
 
 
+def _in_main_list(svg: Path) -> bool:
+    """True if the main list (shipped or downloaded by an update) already has this exact pictogram."""
+    from ..render import PICTOGRAM_DIR
+    for d in (user_dir() / "data" / "pictograms", PICTOGRAM_DIR):
+        f = d / svg.name
+        if f.exists() and f.read_bytes() == svg.read_bytes():
+            return True
+    return False
+
+
 class _Status(QLabel):
     def setText(self, text):  # noqa: N802 - show only when there is something to say
         super().setText(text)
@@ -161,7 +171,11 @@ class ContributeDialog(QDialog):
             dest = Path(path)
         tmp_csv = user_dir() / "export_tmp.csv"
         n = self._table.export_local(tmp_csv)
-        pics = sorted(contrib_pictogram_dir().glob("*.svg"))
+        pics = [p for p in sorted(contrib_pictogram_dir().glob("*.svg")) if not _in_main_list(p)]
+        if n == 0 and not pics:
+            tmp_csv.unlink(missing_ok=True)
+            self.status.setText("Nothing to export: every word and pictogram you added is already in the main list.")
+            return
         with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
             z.write(tmp_csv, "local_phrases.csv")
             for p in pics:
