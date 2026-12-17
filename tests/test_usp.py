@@ -343,7 +343,8 @@ def test_myphis_wording_calls_for_usp_pictograms(text, name):
 @pytest.mark.parametrize("text, never", [
     ("Jangan kunyah", "chew"), ("Jangan goncang", "shake_well"), ("Jangan memandu jika mengantuk", "drowsy"),
     ("Sila ambil ubat SELEPAS makan", "after_food_1h"), ("Suntik 30 minit SEBELUM makan", "before_food_1h"),
-    ("Boleh diambil SEBELUM ATAU SELEPAS makan", "before_food_1h")])
+    ("Boleh diambil SEBELUM ATAU SELEPAS makan", "before_food_1h"),
+    ("Kumur mulut selepas menggunakan alat ini", "gargle")])  # rinse after an inhaler, not a gargle medicine
 def test_myphis_wording_never_calls_for_the_opposite(text, never):
     assert never not in usp.keyword_names(text)
 
