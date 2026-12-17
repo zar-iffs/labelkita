@@ -111,7 +111,9 @@ KEYWORDS: list[tuple[str, str]] = [
     (r"^(?!.*\bjangan\b).*\b(?:kunyah|dikunyah|mengunyah)\b", "chew"),
     (r"\bjangan\b.*\b(?:goncang|digoncang|menggoncang)\b", "do_not_shake"),
     (r"^(?!.*\bjangan\b).*\b(?:goncang|digoncang|menggoncang)\b", "shake_well"),
-    (r"\b(?:kumur|dikumur|berkumur)\b", "gargle"),
+    # USP 58 is "use this medicine as a gargle"; rinsing the mouth AFTER using something (e.g. a
+    # steroid inhaler: "Kumur mulut selepas menggunakan alat ini") is not that (Zar, 2026-12-17).
+    (r"^(?!.*\b(?:selepas|lepas)\b).*\b(?:kumur|dikumur|berkumur)\b", "gargle"),
     (r"\bjangan\s+(?:telan|ditelan|menelan)\b", "do_not_swallow"),
     (rf"\b{_JAM1}\s+sebelum\s+makan", "before_food_1h"),
     (rf"\b{_JAM2}\s+sebelum\s+makan", "before_food_2h"),
