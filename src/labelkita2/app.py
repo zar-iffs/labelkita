@@ -28,7 +28,7 @@ def main() -> int:
     from PySide6.QtWidgets import QApplication
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
-    from labelkita.gui.logo import logo_icon
+    from labelkita2.gui.logo import logo_icon
     from labelkita.paths import user_dir
     from labelkita2.gui import style
     from labelkita2.settings import Settings

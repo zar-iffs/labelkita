@@ -55,3 +55,12 @@ def test_build_medicines_on_the_real_layout(tmp_path, monkeypatch, qapp):
     assert all(len(m.labels) == 2 for m in meds)
     assert meds[1].drug.startswith("Prednisolone") and meds[1].no_picture
     assert meds[3].no_picture == ()
+
+
+def test_2_0_has_its_own_icon():
+    root = Path(__file__).resolve().parents[1]
+    from labelkita2.gui.logo import LOGO_SVG
+    from labelkita.gui.logo import LOGO_SVG as OLD
+    assert LOGO_SVG.exists() and LOGO_SVG.read_bytes() != OLD.read_bytes()
+    assert (root / "build" / "icon2.ico").exists()
+    assert 'icon2.ico' in (root / "build" / "labelkita2.spec").read_text()

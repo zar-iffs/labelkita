@@ -8,7 +8,7 @@ from PySide6.QtCore import QObject, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton
 
-from labelkita.gui.logo import logo_pixmap
+from .logo import logo_pixmap
 from labelkita.paths import user_dir
 from labelkita.updates import UpdateError, apply_data_update, download
 

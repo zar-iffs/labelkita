@@ -9,7 +9,8 @@ PKG2 = ROOT / "src" / "labelkita2"
 a = Analysis(
     [str(PKG2 / "app.py")],
     pathex=[str(ROOT / "src")],
-    datas=[(str(PKG / "data"), "labelkita/data"), (str(PKG / "fonts"), "labelkita/fonts")],
+    datas=[(str(PKG / "data"), "labelkita/data"), (str(PKG / "fonts"), "labelkita/fonts"),
+           (str(PKG2 / "data"), "labelkita2/data")],
     hiddenimports=["PySide6.QtSvg", "PySide6.QtPrintSupport"],
     excludes=["tkinter", "PIL", "pypdfium2", "pypdfium2_raw", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.Qt3DCore",
               "PySide6.QtMultimedia", "PySide6.QtQuick", "PySide6.QtQml"],
@@ -36,5 +37,5 @@ a.binaries = [b for b in a.binaries if _keep(b)]
 a.datas = [d for d in a.datas if _keep(d)]
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="LabelKita2", console=False, upx=False,
-          icon=str(ROOT / "build" / "icon.ico"))
+          icon=str(ROOT / "build" / "icon2.ico"))
 coll = COLLECT(exe, a.binaries, a.datas, name="LabelKita2", upx=False)
