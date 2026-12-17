@@ -1,0 +1,16 @@
+LabelKita translation helper: licences of the parts in this zip
+=================================================================
+
+model/  NLLB-200 distilled 600M (facebook/nllb-200-distilled-600M), by Meta AI.
+        Licence: Creative Commons Attribution-NonCommercial 4.0 (CC-BY-NC-4.0),
+        https://creativecommons.org/licenses/by-nc/4.0/
+        Free for non-commercial use only. Converted to CTranslate2 int8 format; not otherwise changed.
+        Paper: NLLB Team et al., "No Language Left Behind: Scaling Human-Centered Machine Translation", 2022.
+        The model's own notice says it is a research model, not for medical or legal use without review:
+        every suggestion must be checked by a pharmacist who reads the language.
+
+lk-translate/  The helper program, built with:
+        CTranslate2 (MIT licence, OpenNMT)
+        SentencePiece (Apache 2.0 licence, Google)
+        NumPy (BSD 3-clause licence)
+        Python (PSF licence) and PyInstaller bootloader (GPL with a bootloader exception)

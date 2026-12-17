@@ -1,32 +1,106 @@
-# Optional offline translation helper ("Suggest translation" in Contribute).
-# Not part of the main app download: it is a separate zip that the app downloads only when a
-# pharmacist asks for it. This workflow converts the model, checks suggestions on sample
-# phrases (see the run's Summary), and builds the Windows helper.
+# Optional offline translation helper for "Suggest translation" in Contribute.
+#
+# Not part of the main app download. It is its own zip (helper program + NLLB-200 model) that
+# the app downloads only when a pharmacist first asks for a suggestion, from the release
+# "translator-<N>" (N = PACK_VERSION in src/labelkita/suggest.py). That release is never marked
+# "latest", so "Check for updates" keeps seeing the app releases.
+#
+# Every run converts the model, shows suggestions for translator/samples.txt in the run's
+# Summary, builds the Windows helper and tests it. On main, if the release translator-<N> does not
+# exist yet, it is published. To publish a new helper, raise PACK_VERSION and merge.
 name: translator
 on:
   push:
     branches: [main, "claude/**"]
-    paths: ["translator/**", ".github/workflows/translator.yml"]
+    paths: ["translator/**", ".github/workflows/translator.yml", "src/labelkita/suggest.py"]
   pull_request:
-    paths: ["translator/**", ".github/workflows/translator.yml"]
+    paths: ["translator/**", ".github/workflows/translator.yml", "src/labelkita/suggest.py"]
   workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: translator-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  MODEL: nllb-600m
 jobs:
-  quality:
+  model:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        model: [nllb-600m, nllb-1.3b, m2m100-418m]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install --extra-index-url https://download.pytorch.org/whl/cpu torch "transformers<5" sentencepiece ctranslate2 huggingface_hub protobuf
-      - run: python translator/make_model.py ${{ matrix.model }} model
+      - run: python translator/make_model.py $MODEL model
       - name: Sample suggestions
-        run: python translator/eval_samples.py model | tee -a "$GITHUB_STEP_SUMMARY" samples-${{ matrix.model }}.md
+        run: python translator/eval_samples.py model | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: samples-${{ matrix.model }}
-          path: samples-${{ matrix.model }}.md
+          name: translator-model
+          path: model
+          retention-days: 3
+          compression-level: 0
+  windows:
+    needs: model
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ctranslate2 sentencepiece pyinstaller
+      - uses: actions/download-artifact@v4
+        with:
+          name: translator-model
+          path: pack/model
+      - name: Read helper version
+        id: v
+        shell: bash
+        run: |
+          n=$(python -c "import re;print(re.search(r'^PACK_VERSION = (\d+)', open('src/labelkita/suggest.py').read(), re.M).group(1))")
+          echo "n=$n" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF" = "refs/heads/main" ] && [ -z "$(git tag --list "translator-$n")" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build helper
+        run: pyinstaller translator/lk_translate.py --name lk-translate --onedir --console --noconfirm --distpath pack --workpath build/tr --exclude-module tkinter
+      - name: Licences
+        shell: bash
+        run: cp translator/LICENCES.txt pack/LICENCES.txt
+      - name: Check the helper works
+        shell: bash
+        run: |
+          out=$(pack/lk-translate/lk-translate.exe --model pack/model --text "Sila ambil ubat SELEPAS makan")
+          echo "$out"
+          python -c "import json,sys; d=json.loads(sys.argv[1]); assert d.get('zh') and d.get('ta'), d" "$out"
+      - name: Zip
+        shell: pwsh
+        run: |
+          $name = "labelkita-translator-${{ steps.v.outputs.n }}-windows.zip"
+          Push-Location pack; 7z a -tzip -mx=5 "../$name" * | Out-Null; Pop-Location
+          $zip = (Get-Item $name).Length / 1MB
+          $folder = (Get-ChildItem pack -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
+          Write-Output ("::notice title=Size::Helper zip {0:N0} MB, unpacked {1:N0} MB" -f $zip, $folder)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: labelkita-translator-windows
+          path: labelkita-translator-${{ steps.v.outputs.n }}-windows.zip
+          retention-days: 14
+          compression-level: 0
+      - name: Publish helper release
+        if: steps.v.outputs.publish == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: translator-${{ steps.v.outputs.n }}
+          target_commitish: ${{ github.sha }}
+          name: LabelKita translation helper ${{ steps.v.outputs.n }}
+          make_latest: "false"
+          body: |
+            Optional add-on for **Contribute > Suggest translation**. LabelKita downloads it by itself when needed; you only need this page to install it on a computer without internet (Contribute > Suggest translation > Install from zip file).
+            Runs offline: the wording is never sent anywhere. Suggestions are machine translations and must be checked by a pharmacist who reads the language before saving. Model: NLLB-200 distilled 600M by Meta AI, licence CC-BY-NC 4.0 (non-commercial use only).
+          files: labelkita-translator-${{ steps.v.outputs.n }}-windows.zip
