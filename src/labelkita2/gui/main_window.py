@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer
 from PySide6.QtGui import QPixmap
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QMainWindow,
@@ -29,6 +29,7 @@ from . import style
 from .widgets import ClickFrame, MedicineCard, icon_button, label, link, shadow, step_row
 
 MIN_W, MIN_H = 760, 480
+ROOT_MIN_W, ROOT_MIN_H = 700, 440  # smaller windows scroll as a whole
 PREFERRED_W, PREFERRED_H = 1366, 860
 TWO_COLUMNS_MIN = 1000   # list width (points) from which medicines sit two to a row
 SIZE_NAMES = {"STANDARD_90x60": "9 × 6 cm", "FISICIEN_80x60": "8 × 6 cm"}
@@ -82,7 +83,14 @@ class MainWindow(QMainWindow):
         for p in (self._setup, self._empty, self._list):
             self.stack.addWidget(p)
         v.addWidget(self.stack, 1)
-        self.setCentralWidget(root)
+        # below ROOT_MIN the whole window scrolls rather than squeezing the Print bar
+        root.setMinimumSize(ROOT_MIN_W, ROOT_MIN_H)
+        outer = QScrollArea(); outer.setObjectName("RootScroll"); outer.setWidgetResizable(True)
+        outer.setFrameShape(QFrame.Shape.NoFrame)
+        outer.setWidget(root)
+        self.setCentralWidget(outer)
+        self._scroll.viewport().installEventFilter(self)
+        self._last_width = -1
         self._show_page()
 
     # ---- header
@@ -358,7 +366,7 @@ class MainWindow(QMainWindow):
         n = len(self._meds)
         self.counts.setText(f"{n} medicine{'s' if n != 1 else ''}  ·  {n_lab} labels")
         self._show_page()
-        self._reflow()
+        self._reflow(force=True)
         self._update_print()
         flagged = sum(1 for m in self._meds if m.no_picture)
         if flagged:
@@ -367,10 +375,18 @@ class MainWindow(QMainWindow):
         else:
             self.show_message("Ready to print. Check the labels, and untick any you don't need.", "ok")
 
-    def _reflow(self) -> None:
+    def eventFilter(self, obj, e):
+        if obj is self._scroll.viewport() and e.type() == QEvent.Type.Resize:
+            self._reflow()
+        return super().eventFilter(obj, e)
+
+    def _reflow(self, force: bool = False) -> None:
         if not self.cards:
             return
         avail = self._scroll.viewport().width() - 6
+        if avail == self._last_width and not force:
+            return
+        self._last_width = avail
         cols = 2 if avail >= TWO_COLUMNS_MIN else 1
         width = (avail - self._grid.spacing() * (cols - 1)) // cols
         for c in self.cards:
