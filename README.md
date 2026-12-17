@@ -26,7 +26,14 @@ The phrase list is `src/labelkita/data/phrases.csv` (opens in Excel; keep UTF-8)
 `kind` (unit, phrase, indication, warning, template), `key` (the Malay wording exactly as on the MyPhIS label), `zh`, `ta`, `sem`, `plain_ms` (short plain Malay), `pictograms` (names separated by `;`), `added_by`, `verified_by` (empty = not yet verified).
 Templates use `{dose}`, `{unit}`, `{tpd}` (times per day) and `{x}`.
 
-To publish: merge exported additions into the CSV, set the new version in `src/labelkita/__init__.py` and merge to `main`. GitHub Actions sees there is no release for that version yet, runs the tests, builds the Windows app and publishes release `v<version>` with `labelkita-<version>-windows.zip` and `labelkita-data.zip` attached. Releases must be public for Check for updates to see them (see `UPDATE_REPO` in `src/labelkita/updates.py`).
+When a pharmacist sends you their *Export my contributions* zip (it holds only the new or changed words and their own SVG pictograms, never patient data), merge it with:
+
+    python scripts/merge_contributions.py my-contributions.zip           # report only, changes nothing
+    python scripts/merge_contributions.py my-contributions.zip --apply   # write the changes
+
+Merged words are marked not yet verified. A verified word is never overwritten; the report lists any that differ so you can decide by hand. New pictograms are copied in, but one whose name is already used by a different picture is skipped. Check the result with `git diff`.
+
+To publish: set the new version in `src/labelkita/__init__.py` and merge to `main`. GitHub Actions sees there is no release for that version yet, runs the tests, builds the Windows app and publishes release `v<version>` with `labelkita-<version>-windows.zip` and `labelkita-data.zip` attached. Releases must be public for Check for updates to see them (see `UPDATE_REPO` in `src/labelkita/updates.py`).
 
 ## For developers
 

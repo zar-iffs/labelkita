@@ -241,6 +241,19 @@ def test_contribute_add_pictogram_and_export(win, qtbot, tmp_path, monkeypatch):
         assert "dengan air" in z.read("local_phrases.csv").decode("utf-8")
 
 
+def test_contribute_export_skips_what_the_main_list_has(win, qtbot, tmp_path, monkeypatch):
+    monkeypatch.setenv("LABELKITA_HOME", str(tmp_path / "home"))
+    from labelkita.gui.contribute_dialog import ContributeDialog
+    from labelkita.render import PICTOGRAM_DIR
+    shipped = next(PICTOGRAM_DIR.glob("*.svg"))
+    copy = tmp_path / shipped.name; copy.write_bytes(shipped.read_bytes())
+    d = ContributeDialog(win.table, win); qtbot.addWidget(d)
+    d.add_pictogram(copy)                      # same picture as the shipped one
+    out = tmp_path / "contrib.zip"
+    d.export(out)
+    assert not out.exists() and "Nothing to export" in d.status.text()
+
+
 def _pdf_printer(tmp_path, monkeypatch, win):
     from PySide6.QtPrintSupport import QPrinter
     out = tmp_path / "printed.pdf"

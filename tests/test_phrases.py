@@ -104,3 +104,46 @@ def test_shipped_table_has_common_indications():
     with MASTER_PATH.open(encoding="utf-8-sig", newline="") as f:
         seen = [(r["kind"], norm(r["key"])) for r in csv.DictReader(f)]
     assert len(seen) == len(set(seen)), "a phrase appears twice"
+
+
+def test_export_leaves_out_words_the_main_list_already_has(tmp_path):
+    master = tmp_path / "m.csv"
+    master.write_text("kind,key,zh,ta,sem,plain_ms,pictograms,added_by,verified_by\n"
+                      "phrase,same,S,,,,after_food,x,\n"
+                      "phrase,diff,D,,,,,x,\n", encoding="utf-8")
+    local = tmp_path / "local.csv"
+    t = PhraseTable.load(master, local)
+    t.add_local(PhraseEntry(key="same", kind="phrase", zh="S", pictograms=["after_food"], added_by="ph1"))
+    t.add_local(PhraseEntry(key="diff", kind="phrase", zh="D2", added_by="ph1"))
+    t.add_local(PhraseEntry(key="new", kind="phrase", ta="N", added_by="ph1"))
+    dest = tmp_path / "export.csv"
+    assert t.export_local(dest) == 2
+    assert [r["key"] for r in csv.DictReader(dest.open(encoding="utf-8"))] == ["diff", "new"]
+
+
+def _rows(text):
+    import io
+    return list(csv.DictReader(io.StringIO("kind,key,zh,ta,sem,plain_ms,pictograms,added_by,verified_by\n" + text)))
+
+
+def test_merge_contributions_adds_updates_and_protects_verified():
+    from labelkita.phrases import merge_contributions
+    master = _rows("phrase,unverified,OLD,TA-OLD,,,,x,\n"
+                   "phrase,verified,V,,,,,x,checker\n"
+                   "phrase,same,S,,,,,x,\n")
+    contrib = _rows("phrase,Unverified ,NEW,,,,after_food,ph1,someone\n"   # verified_by from export is dropped
+                    "phrase,verified,OTHER,,,,,ph1,\n"
+                    "phrase,same,S,,,,,ph1,\n"
+                    "phrase,brand new,,TA-NEW,,,,ph2,\n"
+                    "template,dose_line,每次{dose},,,,,ph1,\n")
+    rows, rep = merge_contributions(master, contrib)
+    by = {r["key"]: r for r in rows}
+    assert [r["key"] for r in rows] == ["unverified", "verified", "same", "brand new"]
+    assert by["unverified"]["zh"] == "NEW" and by["unverified"]["ta"] == "TA-OLD"   # other language kept
+    assert by["unverified"]["pictograms"] == "after_food" and by["unverified"]["verified_by"] == ""
+    assert by["unverified"]["added_by"] == "ph1"
+    assert by["verified"]["zh"] == "V" and by["verified"]["verified_by"] == "checker"
+    assert by["brand new"]["ta"] == "TA-NEW" and by["brand new"]["verified_by"] == ""
+    assert rep["added"] == ["phrase: brand new"] and rep["updated"] == ["phrase: Unverified"]
+    assert rep["same"] == ["phrase: same"] and rep["verified_conflict"][0].startswith("phrase: verified")
+    assert rep["rejected"][0].startswith("template: dose_line")
