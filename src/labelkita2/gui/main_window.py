@@ -26,6 +26,7 @@ from .. import APP_NAME
 from ..labels import build_medicines
 from ..settings import Settings
 from . import style
+from .settings_dialog import segmented
 from .widgets import ClickFrame, MedicineCard, icon_button, label, link, shadow, step_row
 
 MIN_W, MIN_H = 760, 480
@@ -64,6 +65,7 @@ class MainWindow(QMainWindow):
         self.setAcceptDrops(True)
         self._labels = []
         self._meds = []
+        self.chinese_dose = False  # per patient: set back to Malay for every new PDF
         self.cards: list[MedicineCard] = []
         self.reload_table = None  # set by the app: a fresh PhraseTable after an update
 
@@ -202,6 +204,15 @@ class MainWindow(QMainWindow):
         clear = link("Clear", quiet=True); clear.clicked.connect(self.close_document)
         h.addWidget(other); h.addWidget(clear)
         v.addWidget(bar)
+        row = QHBoxLayout(); row.setContentsMargins(6, 0, 6, 0); row.setSpacing(10)
+        row.addWidget(label("Dose line", "K2Small", wrap=False))
+        self.dose_box = segmented([("Malay", False), ("中文", True)], False, self._pick_dose_language)
+        self.dose_box.setToolTip("Chinese counting words for how many and how often. Digits stay as MyPhIS wrote them. "
+                                 "Wording not yet checked by a Chinese-reading pharmacist.")
+        row.addWidget(self.dose_box)
+        row.addWidget(label("Chinese wording not yet checked by a Chinese-reading pharmacist",
+                            "K2Quiet", wrap=False), 1)
+        v.addLayout(row)
         self._scroll = QScrollArea(); self._scroll.setObjectName("K2Scroll"); self._scroll.setWidgetResizable(True)
         self._scroll.setFrameShape(QFrame.Shape.NoFrame)
         self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -309,6 +320,14 @@ class MainWindow(QMainWindow):
             return
         self.open_pdf(Path(f))
 
+    def _pick_dose_language(self, chinese: bool) -> None:
+        if chinese != self.chinese_dose:
+            self.chinese_dose = chinese
+            self.rebuild()
+
+    def _sync_dose_box(self) -> None:
+        self.dose_box.buttons[self.chinese_dose].setChecked(True)
+
     def open_pdf(self, path: Path) -> None:
         self.close_document()
         if not usp.installed():
@@ -324,6 +343,8 @@ class MainWindow(QMainWindow):
 
     def close_document(self) -> None:
         self._labels, self._meds = [], []
+        self.chinese_dose = False
+        self._sync_dose_box()
         self._clear_cards()
         self.show_message("")
         self._show_page()
@@ -345,7 +366,8 @@ class MainWindow(QMainWindow):
             self.show_message("The USP pictograms are missing on this computer. Import them again.", "warn")
             return
         try:
-            self._meds = build_medicines(self._labels, self.table, self.settings.label_size, self.settings.tag_style)
+            self._meds = build_medicines(self._labels, self.table, self.settings.label_size, self.settings.tag_style,
+                                         self.chinese_dose)
         except DoesNotFit as e:
             self._labels = []
             self._show_page()
@@ -369,7 +391,11 @@ class MainWindow(QMainWindow):
         self._reflow(force=True)
         self._update_print()
         flagged = sum(1 for m in self._meds if m.no_picture)
-        if flagged:
+        kept = sum(1 for m in self._meds if m.dose_not_chinese)
+        if kept:
+            self.show_message(f"{kept} medicine{'s' if kept != 1 else ''} kept the dose line in Malay: not in the "
+                              "Chinese set. Explain at the counter. Chinese wording is not yet checked.", "warn")
+        elif flagged:
             self.show_message("Ready to print. Some instructions have no USP picture: they are marked in "
                               "yellow. Explain them at the counter.", "warn")
         else:
