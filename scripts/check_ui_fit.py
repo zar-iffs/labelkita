@@ -171,6 +171,13 @@ def main(argv=None) -> int:
         for i in range(c.kind_box.count()):
             c.kind_box.setCurrentIndex(i)
             c.show(); check(c, f"Contribute, type {i}")
+        # after Suggest translation: the warning line and the 'I have checked' tick box are showing
+        c.key_edit.setText("Kumur mulut selepas guna inhaler")
+        c._suggested = {"zh": "使用吸入器后漱口", "ta": "இன்ஹேலர் பயன்படுத்திய பின் வாய் கொப்பளிக்கவும்"}
+        c.zh_edit.setText(c._suggested["zh"]); c.ta_edit.setText(c._suggested["ta"])
+        c.suggest_note.show(); c.checked_box.show()
+        c._say("Suggested Chinese and Tamil. Check and correct it, tick the box, then Save word.", "ok")
+        check(c, "Contribute, after Suggest translation")
         c.close(); c.deleteLater()
         ab = AboutDialog(win.table, on_data_updated=lambda: None, parent=win)
         ab.show(); check(ab, "About")

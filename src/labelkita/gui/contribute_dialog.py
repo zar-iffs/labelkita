@@ -97,6 +97,9 @@ class ContributeDialog(QDialog):
         self.suggest_button.setToolTip("Fill empty Chinese and Tamil boxes with a machine suggestion. "
                                        "Runs offline on this computer.")
         self.suggest_button.clicked.connect(self.suggest_translation)
+        self.suggest_button.setAutoDefault(False)  # Enter must not start a suggestion
+        suggest_row = QHBoxLayout(); suggest_row.setContentsMargins(0, 0, 0, 0)
+        suggest_row.addWidget(self.suggest_button); suggest_row.addStretch()
         self.suggest_note = QLabel("Machine suggestion, often wrong. Check and correct the Chinese and Tamil "
                                    "before saving.")
         self.suggest_note.setObjectName("Status"); self.suggest_note.setProperty("kind", "warn")
@@ -111,7 +114,7 @@ class ContributeDialog(QDialog):
             if w is self.kind_box:
                 f.addRow("", self.kind_hint)
             if w is self.key_edit:
-                f.addRow("", self.suggest_button)
+                f.addRow("", suggest_row)
             if w is self.ta_edit:
                 f.addRow("", self.suggest_note)
                 f.addRow("", self.checked_box)
