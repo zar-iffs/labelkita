@@ -1,13 +1,15 @@
-"""LabelKita 2.0 settings (settings.json in the app's own folder). Never holds patient details."""
+"""LabelKita 2.0 settings (settings.json in the app's own folder). Never holds patient details.
+
+Labels are always 9 x 6 cm: the FiSiCien size (8 x 6 cm) was never tested on a printer, so 2.0 doesn't
+offer it (Zar, 2026-12-29). A "label_size" left in an older settings file is ignored."""
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-from labelkita.gui.theme import DEFAULT_SKIN, SKINS
-from labelkita.layout import TAG_STYLES, LabelSize
+from labelkita.layout import TAG_STYLES
 
-_SIZES = {"90x60": LabelSize.STANDARD_90x60, "80x60": LabelSize.FISICIEN_80x60}
+from .gui.palette import DEFAULT_SKIN, SKINS
 
 
 class Settings:
@@ -30,14 +32,6 @@ class Settings:
     @skin.setter
     def skin(self, v: str) -> None:
         self._d["skin"] = v
-
-    @property
-    def label_size(self) -> LabelSize:
-        return _SIZES[self._get("label_size", _SIZES, "90x60")]
-
-    @label_size.setter
-    def label_size(self, v: LabelSize) -> None:
-        self._d["label_size"] = next(k for k, s in _SIZES.items() if s is v)
 
     @property
     def tag_style(self) -> str:

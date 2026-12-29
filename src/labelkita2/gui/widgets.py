@@ -6,8 +6,8 @@ from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QFrame, QGraphicsDropShadowEffect, QGridLayout, QHBoxLayout, QLabel,
                                QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
-from labelkita.gui import theme
 from .icons import icon
+from .palette import colors
 from labelkita.render import render_preview
 
 PREVIEW_RENDER_DPI = 300
@@ -33,7 +33,7 @@ def link(text: str, quiet: bool = False) -> QPushButton:
 def icon_button(name: str, tip: str) -> QPushButton:
     b = QPushButton()
     b.setObjectName("K2Icon")
-    b.setIcon(icon(name, theme.colors()["MUTED"], 18))
+    b.setIcon(icon(name, colors()["MUTED"], 18))
     b.setIconSize(QSize(18, 18))
     b.setFixedSize(38, 38)
     b.setToolTip(tip)
@@ -45,7 +45,7 @@ def icon_button(name: str, tip: str) -> QPushButton:
 def shadow(w: QWidget, blur: int = 26, dy: int = 6) -> None:
     s = QGraphicsDropShadowEffect(w)
     s.setBlurRadius(blur); s.setOffset(0, dy)
-    s.setColor(QColor(*map(int, theme.colors()["CARD_SHADOW"].split(","))))
+    s.setColor(QColor(*map(int, colors()["CARD_SHADOW"].split(","))))
     w.setGraphicsEffect(s)
 
 

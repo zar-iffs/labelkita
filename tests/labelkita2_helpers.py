@@ -7,11 +7,13 @@ from pathlib import Path
 from PIL import Image
 
 from labelkita import usp
+from labelkita2 import indications
 
 
 def all_numbers() -> set[str]:
     return (set(usp.USP_MAP.values()) | set(usp.USP_ONLY.values())
-            | set(usp.SCHEDULE.values()) | set(usp.SCHEDULE_WITH_MEALS.values()))
+            | set(usp.SCHEDULE.values()) | set(usp.SCHEDULE_WITH_MEALS.values())
+            | set(indications.NUMBERS))
 
 
 def stand_in_gif() -> bytes:

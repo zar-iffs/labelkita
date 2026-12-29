@@ -10,7 +10,8 @@ LUMOKU_URL = "https://label.idqumc.com"
 HELP = [
     ("How it works", f"Save the patient's label PDF from MyPhIS, then drop it on {APP_NAME} (one PDF at a time). "
                      "Each medicine gets two large-print labels: label 1 says what the medicine is and what it is "
-                     "for; label 2 says how to take it, with USP pictures. Untick any label you don't need, then "
+                     "for, with a USP picture when USP has one (high blood pressure, lungs, heart, headache, "
+                     "stomach); label 2 says how to take it, with USP pictures. Untick any label you don't need, then "
                      "click Print."),
     ("Who it is for", "Patients who find reading hard, and patients who don't read Malay well. The pictures carry "
                       "the instruction; the Malay words stay exactly as MyPhIS printed them, so you and the "
@@ -25,7 +26,7 @@ HELP = [
                        "(Settings > USP pictograms). The pictures are used unchanged and never leave the computer."),
     ("Patient privacy", f"{APP_NAME} works offline. Patient details stay on this computer and are cleared when "
                         "you close the PDF or the app. Nothing is saved after printing."),
-    ("Label printers", "Choose 8 × 6 cm in Settings for FiSiCien printers. The first time you print, pick your "
+    ("Label printers", "Labels are 9 × 6 cm, the usual MyPhIS label. The first time you print, pick your "
                        "label printer; it is remembered."),
     ("Blind patients", f"Keep using the LUMOKU QR label for now: {LUMOKU_URL}"),
 ]

@@ -31,6 +31,7 @@ Kept short so what matters stands out (2026-12-16):
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import replace
 
 from .dose_grid import DEFAULT_RULE, ROLE as GRID_ROLE, TIMES, dose_grid
@@ -108,8 +109,9 @@ def _dedupe(items: list[tuple[str, str]], words: list[str], table: PhraseTable) 
 
 class _Collector:
     def __init__(self, table: PhraseTable, lang: Language, required: bool, use_usp: bool = False,
-                 picture_first: bool = False):
+                 picture_first: bool = False, word_pictures: Callable[[str], list[str]] | None = None):
         self.table, self.lang, self.required, self.use_usp = table, lang, required, use_usp
+        self.word_pictures = word_pictures
         self.picture_first = picture_first
         self.missing: list[tuple[str, str, object]] = []
         self.used: list[PhraseEntry] = []
@@ -121,9 +123,27 @@ class _Collector:
         if any(self._draw_name(n) is None for n, _ in self._picto_tokens(e)):
             self.no_picture.append(key)
 
+    def _from_words(self, kind: str, key: str) -> None:
+        """LabelKita 2.0 only (word_pictures given): a how-to-take wording the phrase list doesn't have
+        gets the USP pictograms its own words call for. A part with none is noted in no_picture, so a
+        missing picture is never silent."""
+        for part in (p.strip() for p in key.split(",")):
+            if not part:
+                continue
+            known = self.table.lookup(kind, part)
+            names = [] if known else [*self.word_pictures(part), *usp.keyword_names(part)]
+            e = known or PhraseEntry(part, "words", pictograms=names, verified_by="MyPhIS wording")
+            self.used.append(e)
+            tokens = self._picto_tokens(e)
+            if (not known and not tokens) or any(self._draw_name(n) is None for n, _ in tokens):
+                if part not in self.no_picture:
+                    self.no_picture.append(part)
+
     def get(self, kind: str, key: str, fallback: str | None = None) -> str:
         e = self.table.resolve(kind, key, self.lang)
         self._note_no_picture(kind, key, e)
+        if e is None and self.word_pictures is not None and self.use_usp and kind in ("phrase", "route"):
+            self._from_words(kind, key)
         text = e.text_for(self.lang) if e else ""
         if e and text.strip() == OMIT:
             self.used.append(e)  # no words in this language; its pictograms say it
@@ -321,9 +341,11 @@ def _usp_schedule(slots, ours: list[str], pics: list[str], once_morning: bool = 
 def _one(label: PhisLabel, lang: Language, layout: Layout, table: PhraseTable,
          missing: list, use_usp: bool = False,
          malay_indications: frozenset[str] = frozenset(), picture_first: bool = False,
-         morning_rule: bool = False, picture_led: bool = False) -> list[LabelContent]:
+         morning_rule: bool = False, picture_led: bool = False,
+         word_pictures: Callable[[str], list[str]] | None = None) -> list[LabelContent]:
     malay = lang is Language.MALAY
-    c = _Collector(table, lang, required=not malay, use_usp=use_usp, picture_first=picture_first and not malay)
+    c = _Collector(table, lang, required=not malay, use_usp=use_usp, picture_first=picture_first and not malay,
+                   word_pictures=word_pictures)
     sep = _SEP.get(lang, ", ")
 
     malay_for_now = False
@@ -399,7 +421,8 @@ def build_labels(labels: list[PhisLabel], lang: Language, layout: Layout,
                  table: PhraseTable, pictogram_set: str = "ours",
                  malay_indications: frozenset[str] = frozenset(),
                  picture_first: bool = True, morning_rule: bool = False,
-                 picture_led: bool = False) -> list[LabelContent]:
+                 picture_led: bool = False,
+                 word_pictures: Callable[[str], list[str]] | None = None) -> list[LabelContent]:
     """pictogram_set: "ours" (LabelKita's own) or "usp" (the imported USP set).
     malay_indications: MyPhIS indications (normalised) that have no translation yet and that the
     pharmacist chose to print in Malay for now (MyPhIS's own words in the tag); such labels are marked unverified.
@@ -407,13 +430,15 @@ def build_labels(labels: list[PhisLabel], lang: Language, layout: Layout,
     on every label size).
     morning_rule, picture_led: LabelKita 2.0 only (off for 0.1.x). morning_rule: once a day shows
     USP 67 "Take in the morning" in Malay too. picture_led: label 2 starts with big pictures and its
-    words make room (layout.PICTO_LED_MM). Either one also fills LabelContent.no_picture."""
+    words make room (layout.PICTO_LED_MM). Either one also fills LabelContent.no_picture.
+    word_pictures: LabelKita 2.0 only. Gives the pictogram names for a MyPhIS wording that is not in the
+    phrase list (e.g. "setiap pagi"); without it such wording shows no picture and is not reported."""
     use_usp = pictogram_set == "usp"
     missing: list = []
     out: list[LabelContent] = []
     for label in labels:
         new = _one(label, lang, layout, table, missing, use_usp, malay_indications, picture_first,
-                   morning_rule, picture_led)
+                   morning_rule, picture_led, word_pictures)
         if picture_first and lang is not Language.MALAY:
             today = _one(label, lang, layout, table, [], use_usp, malay_indications)
             new = [replace(n, today=t) for n, t in zip(new, today)]

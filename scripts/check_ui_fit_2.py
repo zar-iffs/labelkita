@@ -24,10 +24,11 @@ from check_ui_fit import FIXTURE, _platform  # noqa: E402
 def _stand_ins() -> None:
     from PIL import Image
     from labelkita import usp
+    from labelkita2 import indications
     buf = io.BytesIO(); Image.new("L", (170, 210), 128).save(buf, "GIF")
     d = usp.usp_dir(); d.mkdir(parents=True, exist_ok=True)
     for n in (set(usp.USP_MAP.values()) | set(usp.USP_ONLY.values()) | set(usp.SCHEDULE.values())
-              | set(usp.SCHEDULE_WITH_MEALS.values())):
+              | set(usp.SCHEDULE_WITH_MEALS.values()) | set(indications.NUMBERS)):
         (d / f"{n}.GIF").write_bytes(buf.getvalue())
 
 
@@ -59,7 +60,6 @@ def main(argv=None) -> int:
 
     from labelkita import usp
     from labelkita.gui import fitcheck, theme
-    from labelkita.layout import LabelSize
     from labelkita2.app import build_window
     from labelkita2.gui import style
     from labelkita2.gui.help_dialog import HelpDialog
@@ -109,12 +109,7 @@ def main(argv=None) -> int:
         win._show_page()
         check(win, "empty, drop the PDF")
         win.open_pdf(FIXTURE)
-        for size in LabelSize:
-            win.settings.label_size = size
-            win.apply_settings()
-            check(win, f"labels, {size.name}")
-        win.settings.label_size = LabelSize.STANDARD_90x60
-        win.apply_settings()
+        check(win, "labels")
         win._toggle_all()
         check(win, "labels, none ticked")
         win._toggle_all()

@@ -1,4 +1,4 @@
-"""LabelKita 2.0 look: the same calm indigo skins as LabelKita, plus styles for its own widgets.
+"""LabelKita 2.0 look: its own logo colours (palette.py) on LabelKita's styles, plus styles for its own widgets.
 
 RULE (as in labelkita.gui.theme): a :hover/:checked/:disabled state may change colours and borders
 only, never font size, weight, padding or margin (Qt sizes widgets from the normal state)."""
@@ -6,8 +6,10 @@ from __future__ import annotations
 
 from labelkita.gui import theme
 
+from .palette import colors
+
 _EXTRA = """
-QFrame#K2Header {{ background: {SOFT}; border: none; border-bottom: 1px solid {LINE}; }}
+QFrame#K2Header {{ background: {SOFT}; border: none; border-bottom: 2px solid {ACCENT_DECOR}; }}
 QLabel#K2Name {{ font-size: 18px; font-weight: 800; }}
 QLabel#K2Version {{ font-size: 18px; font-weight: 800; color: {ACCENT_LINK}; }}
 QLabel#K2Tagline {{ font-size: 13px; color: {MUTED}; }}
@@ -64,7 +66,7 @@ QFrame#K2Rule {{ background: {LINE}; border: none; max-height: 1px; min-height: 
 
 
 def stylesheet(skin: str) -> str:
-    return theme.stylesheet(skin) + _EXTRA.format(**theme.colors(skin))
+    return theme.stylesheet(skin, colors(skin)) + _EXTRA.format(**colors(skin))
 
 
 def apply(app, skin: str) -> None:
