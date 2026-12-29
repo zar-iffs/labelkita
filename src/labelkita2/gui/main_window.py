@@ -33,7 +33,7 @@ MIN_W, MIN_H = 760, 480
 ROOT_MIN_W, ROOT_MIN_H = 700, 440  # smaller windows scroll as a whole
 PREFERRED_W, PREFERRED_H = 1366, 860
 TWO_COLUMNS_MIN = 1000   # list width (points) from which medicines sit two to a row
-SIZE_NAMES = {"STANDARD_90x60": "9 × 6 cm", "FISICIEN_80x60": "8 × 6 cm"}
+SIZE_NAME = "9 × 6 cm"
 
 SETUP_STEPS = [("Fill in USP's request form", "Use your own work email and accept USP's licence."),
                ("Open USP's email", "Download the GIF zip (not the EPS one) from the link USP sends you."),
@@ -141,7 +141,7 @@ class MainWindow(QMainWindow):
             v.addSpacing(4)
         drop = ClickFrame(); drop.setObjectName("K2Drop"); drop.setCursor(Qt.CursorShape.PointingHandCursor)
         dh = QHBoxLayout(drop); dh.setContentsMargins(18, 14, 14, 14); dh.setSpacing(14)
-        ic = QLabel(); ic.setPixmap(icon("upload", style.theme.colors()["ACCENT_LINK"], 26).pixmap(26, 26))
+        ic = QLabel(); ic.setPixmap(icon("upload", style.colors()["ACCENT_LINK"], 26).pixmap(26, 26))
         dh.addWidget(ic)
         dv = QVBoxLayout(); dv.setSpacing(0)
         dv.addWidget(label("Drop the USP GIF zip here", "K2StepTitle"))
@@ -193,7 +193,7 @@ class MainWindow(QMainWindow):
         v = QVBoxLayout(page); v.setContentsMargins(28, 14, 28, 16); v.setSpacing(12)
         bar = QFrame(); bar.setObjectName("K2Bar")
         h = QHBoxLayout(bar); h.setContentsMargins(18, 10, 18, 10); h.setSpacing(12)
-        ic = QLabel(); ic.setPixmap(icon("file", style.theme.colors()["ACCENT_LINK"], 20).pixmap(20, 20))
+        ic = QLabel(); ic.setPixmap(icon("file", style.colors()["ACCENT_LINK"], 20).pixmap(20, 20))
         h.addWidget(ic)
         self.patient = label("", "K2Patient")
         self.counts = label("", "K2Counts", wrap=False)
@@ -252,7 +252,7 @@ class MainWindow(QMainWindow):
         self._refresh_notes()
 
     def _refresh_notes(self) -> None:
-        size = SIZE_NAMES[self.settings.label_size.name]
+        size = SIZE_NAME
         printer = self.settings.printer or "chosen when you print"
         n = sum(1 for f in usp.usp_dir().glob("*.GIF")) if usp.usp_dir().exists() else 0
         self.ready_note.setText(f"USP pictograms ready ({n})  ·  Label {size}  ·  Printer: {printer}")
@@ -366,13 +366,13 @@ class MainWindow(QMainWindow):
             self.show_message("The USP pictograms are missing on this computer. Import them again.", "warn")
             return
         try:
-            self._meds = build_medicines(self._labels, self.table, self.settings.label_size, self.settings.tag_style,
-                                         self.chinese_dose)
+            self._meds = build_medicines(self._labels, self.table, tag_style=self.settings.tag_style,
+                                         chinese_dose_line=self.chinese_dose)
         except DoesNotFit as e:
             self._labels = []
             self._show_page()
-            self.show_message(f"{e}. Nothing will be printed. Try the 9 × 6 cm label in Settings, "
-                              "or use the MyPhIS label for this medicine.", "error")
+            self.show_message(f"{e}. Nothing will be printed. "
+                              "Use the MyPhIS label for this medicine.", "error")
             return
         except Exception as e:  # never leave the pharmacist with a stale screen
             self._labels = []
@@ -471,13 +471,13 @@ class MainWindow(QMainWindow):
 
     # ---- settings, help, about
     def apply_settings(self) -> None:
-        """After a change in Settings: the skin, then the labels at the new size or tag style."""
+        """After a change in Settings: the skin, then the labels with the new tag style."""
         self.settings.save()
         app = QApplication.instance()
         if app is not None and style.theme.current() != self.settings.skin:
             style.apply(app, self.settings.skin)
             for b in (self.help_button, self.settings_button, self.about_button):
-                b.setIcon(icon(b.icon_name, style.theme.colors()["MUTED"], 18))
+                b.setIcon(icon(b.icon_name, style.colors()["MUTED"], 18))
         self._refresh_notes()
         if self._labels:
             self.rebuild()

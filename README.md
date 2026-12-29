@@ -11,7 +11,7 @@ Patient details never leave the computer. Nothing is saved after printing.
 
 ## LabelKita 2.0 (picture labels for low literacy)
 
-A second app in this repository: `src/labelkita2/`, exe `LabelKita2.exe`. Same workflow (drop one MyPhIS PDF, check, print, all offline), but one fixed label: MyPhIS's Malay words in large print, two labels per medicine, **USP pictograms only**, no translation and no layout or pictogram choices. Where USP has no picture for an instruction, the label keeps the words and the screen marks it in yellow so the pharmacist explains it at the counter.
+A second app in this repository: `src/labelkita2/`, exe `LabelKita2.exe`. Same workflow (drop one MyPhIS PDF, check, print, all offline), but one fixed label: MyPhIS's Malay words in large print, two labels per medicine, **USP pictograms only**, no translation and no layout or pictogram choices. Where USP has no picture for an instruction, the label keeps the words and the screen marks it in yellow so the pharmacist explains it at the counter. Label 1 shows USP's picture of what the medicine is for (blood pressure, lungs, heart, headache, stomach) beside the indication. Labels are 9 × 6 cm only.
 
 - **USP pictograms:** never in this repository or its downloads. On first launch each computer imports its own GIF zip from USP (the screen lists the steps).
 - **Own folder:** settings and USP pictures live in `%APPDATA%\LabelKita2`, apart from the 0.1.x app's.

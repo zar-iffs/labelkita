@@ -231,8 +231,9 @@ def colors(skin: str | None = None) -> dict[str, str]:
     return c
 
 
-def stylesheet(skin: str = DEFAULT_SKIN) -> str:
-    return _TEMPLATE.format(**colors(skin)).replace("CHECK_ICON", _CHECK_ICON)
+def stylesheet(skin: str = DEFAULT_SKIN, palette: dict[str, str] | None = None) -> str:
+    """palette: other colours for the same skin (LabelKita 2.0 has its own)."""
+    return _TEMPLATE.format(**(palette or colors(skin))).replace("CHECK_ICON", _CHECK_ICON)
 
 
 def current() -> str:

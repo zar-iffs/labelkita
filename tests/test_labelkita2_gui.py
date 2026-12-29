@@ -63,14 +63,17 @@ def test_unticking_everything_disables_print(qtbot, home):
     assert len(w.selected_labels()) == 10
 
 
-def test_label_size_setting_rebuilds(qtbot, home):
+def test_labels_are_always_9x6_and_fisicien_is_not_offered(qtbot, home):
     install_stand_ins()
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "settings.json").write_text('{"label_size": "80x60"}')  # chosen in 2.0.1 or earlier
     w = _win(qtbot, home)
     w.open_pdf(FIX)
-    w.settings.label_size = LabelSize.FISICIEN_80x60
-    w.apply_settings()
-    assert all(p.size is LabelSize.FISICIEN_80x60 for p in w.selected_labels())
-    assert Settings(home / "settings.json").label_size is LabelSize.FISICIEN_80x60
+    assert all(p.size is LabelSize.STANDARD_90x60 for p in w.selected_labels())
+    from labelkita2.gui.help_dialog import HELP
+    d = w.settings_dialog(); qtbot.addWidget(d)
+    texts = " ".join([x.text() for x in d.findChildren(QLabel)] + [a for _, a in HELP]).lower()
+    assert "fisicien" not in texts and "8 × 6" not in texts
 
 
 def test_one_pdf_rules(qtbot, home, tmp_path):

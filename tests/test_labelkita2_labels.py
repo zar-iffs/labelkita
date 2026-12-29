@@ -119,3 +119,106 @@ def test_chinese_dose_on_label_2_only(usp_home):
     second = {t.role: " ".join(t.text.split()) for t in zh[1].labels[1].texts}  # layout may add breaks / nbsp
     assert second["dose"] == "每次 6 粒 每天 1 次"
     assert "6 biji 1 Kali Sehari" in second["instruction_ms"]
+
+
+# ---- 2026-12-29: times of day in words, no silent gaps, fridge picture only, indication picture on label 1
+
+from dataclasses import replace
+
+from labelkita2.day_times import day_times, word_pictures
+from labelkita2.indications import indication_picture
+
+AFTER = "Sila ambil ubat SELEPAS makan"
+
+
+def _one_med(zh=False, **fields):
+    base = replace(read_phis_pdf(FIX)[4], notes="", how_to_use="")
+    table = PhraseTable.load(MASTER_PATH, None)
+    return build_medicines([replace(base, **fields)], table, chinese_dose_line=zh)[0]
+
+
+def _names(placed):
+    return [p.name for p in placed.pictograms]
+
+
+def _dose(placed):
+    return next(" ".join(t.text.split()) for t in placed.texts if t.role == "dose")
+
+
+@pytest.mark.parametrize("line,how,flag", [
+    ("Ambil 1 biji setiap pagi", AFTER, AFTER),
+    ("1 biji setiap pagi", AFTER, AFTER),
+    ("1 biji setiap pagi, ambil ubat selepas makan", "", "ambil ubat selepas makan")])
+def test_every_morning_has_its_picture_and_a_chinese_dose_line(usp_home, line, how, flag):
+    m = _one_med(dose_line=line, how_to_use=how)
+    assert _names(m.labels[1]) == ["usp:67"] and m.no_picture == (flag,)
+    zh = _one_med(zh=True, dose_line=line, how_to_use=how)
+    assert not zh.dose_not_chinese and _dose(zh.labels[1]) == "每次 1 粒 每天早上"
+    assert any("selepas makan" in " ".join(t.text.split()).lower() and t.role == "instruction"
+               for t in zh.labels[1].texts)  # the meal wording stays, big, in Malay
+
+
+@pytest.mark.parametrize("line,pics,want", [
+    ("Ambil 1 biji setiap malam", ["usp:22"], "每次 1 粒 每天晚上"),
+    ("Ambil 1 biji pada waktu malam", ["usp:22"], "每次 1 粒 晚上"),
+    ("Ambil 1 biji sebelum tidur", ["usp:22"], "每次 1 粒 睡前"),
+    ("Ambil 2 biji setiap pagi dan malam", ["usp:67", "usp:22"], "每次 2 粒 每天早上、晚上"),
+    ("Ambil 1 biji 1 kali sehari, setiap malam", ["usp:22"], "每次 1 粒 每天 1 次 晚上")])
+def test_other_times_of_day(usp_home, line, pics, want):
+    m = _one_med(zh=True, dose_line=line)
+    assert _names(m.labels[1]) == pics and _dose(m.labels[1]) == want and m.no_picture == ()
+
+
+@pytest.mark.parametrize("words", [
+    "setiap hari Isnin", "setiap hari Isnin pagi", "selang sehari pada waktu pagi", "seminggu sekali waktu pagi",
+    "jangan ambil waktu malam", "tengah malam", "pagi Isnin"])
+def test_not_every_day_never_gets_a_daily_picture(usp_home, words):
+    assert day_times(words) is None and word_pictures(words) == []
+    m = _one_med(zh=True, dose_line=f"Ambil 1 biji {words}")
+    assert _names(m.labels[1]) == [] and m.no_picture == (words,) and m.dose_not_chinese
+
+
+def test_no_picture_is_always_reported(usp_home):
+    assert _one_med(dose_line="Ambil 1 biji setiap petang").no_picture == ("setiap petang",)
+    assert _one_med(dose_line="Ambil 1 biji setiap 8 jam").no_picture == ("setiap 8 jam",)
+    m = _one_med(dose_line="Ambil 1 biji 1 jam sebelum makan")
+    assert _names(m.labels[1]) == ["usp:05A"] and m.no_picture == ()
+
+
+def test_the_0_1_x_app_does_not_read_times_from_words(usp_home):
+    lab = replace(read_phis_pdf(FIX)[4], dose_line="Ambil 1 biji setiap pagi", how_to_use="", notes="")
+    c = build_labels([lab], Language.MALAY, Layout.LOW_VISION, PhraseTable.load(MASTER_PATH, None), "usp")
+    assert c[1].pictograms == [] and c[1].no_picture == ()
+
+
+def test_insulin_shows_fridge_but_not_do_not_freeze(usp_home):
+    second = _meds()[0].labels[1]
+    assert "usp:20" in _names(second) and "usp:51" not in _names(second) and len(_names(second)) == 2
+    assert any("Jangan Dibekukan" in " ".join(t.text.split()) for t in second.texts)
+    alone = _one_med(notes="Jangan Dibekukan.")
+    assert "usp:51" in _names(alone.labels[1])
+
+
+@pytest.mark.parametrize("words,number", [
+    ("Tekanan Darah Tinggi", "60"), ("Hipertensi", "60"), ("Asma / Lelah", "63"), ("Masalah Paru-paru", "63"),
+    ("Sakit jantung", "75"), ("Migrain / Sakit kepala", "74"), ("Gastrik", "76"),
+    ("Hipertensi pulmonari", "63"), ("Darah tinggi / Sakit jantung", "60"),
+    ("Kencing manis", None), ("Tekanan darah rendah", None), ("Lelah", None), ("", None)])
+def test_indication_pictures(usp_home, words, number):
+    got = indication_picture(words, PhraseTable.load(MASTER_PATH, None))
+    assert got == (f"usp:{number}" if number else None)
+
+
+@pytest.mark.parametrize("drug", ["Telmisartan 40mg Tab", "Salbutamol 100mcg/dose Inhaler",
+                                  "Perindopril 5mg / Amlodipine 10mg / Indapamide 1.25mg Film Coated Tablet"])
+@pytest.mark.parametrize("ind", ["Asma / Lelah", "Tekanan Darah Tinggi", "Masalah Paru-paru dan sesak nafas berpanjangan"])
+def test_indication_picture_sits_beside_the_words(usp_home, drug, ind):
+    first = _one_med(drug=drug, indication=ind).labels[0]
+    pic = first.pictograms[0].rect
+    tag = next(t for t in first.texts if t.role == "indication")
+    assert abs(pic.top() - tag.rect.top()) < 0.01 and pic.width() >= 14 and tag.point_size >= 12
+    assert pic.right() <= 88 + 0.01 and pic.bottom() <= 58
+    for t in first.texts:
+        assert t.rect.bottom() <= 58 + 0.05
+        if t.role in ("drug", "warning", "quantity_date"):
+            assert not t.rect.intersects(pic), t.role

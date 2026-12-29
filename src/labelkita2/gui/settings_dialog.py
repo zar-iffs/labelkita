@@ -1,11 +1,10 @@
-"""Settings: label size, indication tag, USP pictograms, appearance. Changes apply at once."""
+"""Settings: printer, indication tag, USP pictograms, appearance. Changes apply at once."""
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from labelkita import usp
-from labelkita.layout import LabelSize
 
 from ..settings import Settings
 from .dialog_base import ScrollDialog
@@ -30,17 +29,14 @@ def segmented(options: list[tuple[str, object]], current, on_pick) -> QWidget:
 
 class SettingsDialog(ScrollDialog):
     def __init__(self, settings: Settings, import_usp, on_change, parent=None):
-        super().__init__("Settings", "Settings", 560, 540, parent)
+        super().__init__("Settings", "Settings", 560, 440, parent)
         self.settings, self._import, self._changed = settings, import_usp, on_change
-        self.size_box = segmented([("9 × 6 cm", LabelSize.STANDARD_90x60), ("8 × 6 cm", LabelSize.FISICIEN_80x60)],
-                                  settings.label_size, self._set_size)
         self.tag_box = segmented([("Outline", "outline"), ("Black", "black")], settings.tag_style, self._set_tag)
         self.skin_box = segmented([("Light", "glass"), ("Dark", "dark")], settings.skin, self._set_skin)
         self.usp_note = label("", "K2RowNote")
         again = link("Import again…"); again.clicked.connect(self._reimport)
         self.printer_note = label("", "K2RowNote")
-        rows = [("Label size", label("8 × 6 cm for FiSiCien printers", "K2RowNote"), self.size_box),
-                ("Printer", self.printer_note, None),
+        rows = [("Printer", self.printer_note, None),
                 ("Indication tag", label("Black needs a printer that prints solid black", "K2RowNote"), self.tag_box),
                 ("USP pictograms", self.usp_note, again),
                 ("Appearance", label("Never changes the printed labels", "K2RowNote"), self.skin_box)]
@@ -63,9 +59,6 @@ class SettingsDialog(ScrollDialog):
         p = self.settings.printer
         self.printer_note.setText(f"{p}. You can pick another each time you print." if p
                                   else "You pick it the first time you print; it is remembered.")
-
-    def _set_size(self, v) -> None:
-        self.settings.label_size = v; self._changed()
 
     def _set_tag(self, v) -> None:
         self.settings.tag_style = v; self._changed()
